@@ -170,4 +170,44 @@ describe('Feature 3 — POST /api/events/:id/add-seats', () => {
     expect(nonUuidRes.status).toBe(404);
     expect(nonUuidRes.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('returns 409 SEATS_LIMIT_EXCEEDED when adding seats exceeds signed 32-bit int max and succeeds up to exact limit', async () => {
+    const nearMaxEvent = await prisma.event.create({
+      data: {
+        eventCode: 'SEAT-MAX',
+        name: 'Near Limit Show',
+        venue: 'Mega Dome',
+        category: 'concert',
+        dateTime: new Date('2030-11-02T19:00:00.000+05:30'),
+        ticketPricePaise: 10000,
+        seatsAvailable: 2_147_483_000,
+      },
+    });
+
+    const overflowRes = await request(app)
+      .post(`/api/events/${nearMaxEvent.id}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 1000 });
+
+    expect(overflowRes.status).toBe(409);
+    expect(overflowRes.body.error.code).toBe('SEATS_LIMIT_EXCEEDED');
+
+    const unchanged = await prisma.event.findUnique({
+      where: { id: nearMaxEvent.id },
+    });
+    expect(unchanged!.seatsAvailable).toBe(2_147_483_000);
+
+    const exactRes = await request(app)
+      .post(`/api/events/${nearMaxEvent.id}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 647 });
+
+    expect(exactRes.status).toBe(200);
+    expect(exactRes.body.event.seatsAvailable).toBe(2_147_483_647);
+
+    const updated = await prisma.event.findUnique({
+      where: { id: nearMaxEvent.id },
+    });
+    expect(updated!.seatsAvailable).toBe(2_147_483_647);
+  });
 });
