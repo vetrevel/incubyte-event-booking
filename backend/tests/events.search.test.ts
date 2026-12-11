@@ -56,6 +56,15 @@ describe('Feature c — GET /api/events/search', () => {
           seatsAvailable: 80,
         },
         {
+          eventCode: 'IST-END-MS',
+          name: 'Last Millisecond Rock Finale',
+          venue: 'Grand Arena Mumbai',
+          category: 'concert',
+          dateTime: new Date('2030-06-15T23:59:59.999+05:30'),
+          ticketPricePaise: 100000,
+          seatsAvailable: 80,
+        },
+        {
           eventCode: 'IST-NEXT-00',
           name: 'Next Day Rock Encore',
           venue: 'Grand Arena Mumbai',
@@ -130,12 +139,13 @@ describe('Feature c — GET /api/events/search', () => {
     expect(codes).toEqual([
       'IST-START',
       'IST-END',
+      'IST-END-MS',
       'IST-NEXT-00',
       'IST-NEXT-01',
     ]);
   });
 
-  it('handles Asia/Kolkata date-only boundaries (00:00:00 IST, 23:59:59 IST, and next day)', async () => {
+  it('handles Asia/Kolkata date-only boundaries (00:00:00.000 IST, 23:59:59.999 IST, and next day)', async () => {
     const res = await request(app)
       .get('/api/events/search')
       .query({ startDate: '2030-06-15', endDate: '2030-06-15' })
@@ -145,6 +155,7 @@ describe('Feature c — GET /api/events/search', () => {
     expect(res.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
       'IST-START',
       'IST-END',
+      'IST-END-MS',
     ]);
   });
 
@@ -172,7 +183,7 @@ describe('Feature c — GET /api/events/search', () => {
     expect(res.status).toBe(200);
     const codes = res.body.events.map((e: { eventCode: string }) => e.eventCode);
     expect(codes).not.toContain('PAST-ROCK');
-    expect(codes).toEqual(['IST-START', 'IST-END', 'IST-NEXT-00']);
+    expect(codes).toEqual(['IST-START', 'IST-END', 'IST-END-MS', 'IST-NEXT-00']);
   });
 
   it('filters inclusively by minPrice and maxPrice in rupees and combines filters with AND', async () => {
