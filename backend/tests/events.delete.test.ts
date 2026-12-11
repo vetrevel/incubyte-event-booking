@@ -1,0 +1,108 @@
+import bcrypt from 'bcrypt';
+import request from 'supertest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { createPrisma } from '../src/lib/prisma';
+import { signAuthToken } from '../src/utils/jwt';
+
+describe('Feature e — DELETE /api/events/:id', () => {
+  const prisma = createPrisma();
+  const app = createApp(prisma);
+
+  let adminToken = '';
+  let userToken = '';
+  let eventId = '';
+
+  beforeEach(async () => {
+    await prisma.event.deleteMany();
+    await prisma.user.deleteMany();
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const admin = await prisma.user.create({
+      data: {
+        name: 'Delete Admin',
+        email: 'delete-admin@example.com',
+        passwordHash,
+        role: 'ADMIN',
+      },
+    });
+    const user = await prisma.user.create({
+      data: {
+        name: 'Delete User',
+        email: 'delete-user@example.com',
+        passwordHash,
+        role: 'USER',
+      },
+    });
+
+    adminToken = signAuthToken({
+      id: admin.id,
+      email: admin.email,
+      role: 'ADMIN',
+    });
+    userToken = signAuthToken({
+      id: user.id,
+      email: user.email,
+      role: 'USER',
+    });
+
+    const created = await prisma.event.create({
+      data: {
+        eventCode: 'DEL-001',
+        name: 'Removable Event',
+        venue: 'Test Venue',
+        category: 'theatre',
+        dateTime: new Date('2030-10-01T18:00:00.000+05:30'),
+        ticketPricePaise: 20000,
+        seatsAvailable: 60,
+      },
+    });
+    eventId = created.id;
+  });
+
+  afterAll(async () => {
+    await prisma.event.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.$disconnect();
+  });
+
+  it('returns 401 when unauthenticated', async () => {
+    const res = await request(app).delete(`/api/events/${eventId}`);
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('returns 403 when a regular USER tries to delete an event', async () => {
+    const res = await request(app)
+      .delete(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${userToken}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+
+    const stillExists = await prisma.event.findUnique({ where: { id: eventId } });
+    expect(stillExists).not.toBeNull();
+  });
+
+  it('deletes the event and returns 204 as ADMIN', async () => {
+    const res = await request(app)
+      .delete(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+
+    const deleted = await prisma.event.findUnique({ where: { id: eventId } });
+    expect(deleted).toBeNull();
+  });
+
+  it('returns 404 when deleting a non-existent event id', async () => {
+    const res = await request(app)
+      .delete('/api/events/00000000-0000-0000-0000-000000000000')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+});
