@@ -11,6 +11,7 @@ export async function seedAdmin(prisma: PrismaClient): Promise<void> {
 
   await prisma.user.upsert({
     where: { email: normalizedEmail },
+    // Promote an existing USER to ADMIN without resetting its password.
     update: {
       role: Role.ADMIN,
     },

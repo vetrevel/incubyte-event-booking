@@ -39,7 +39,7 @@ copy .env.example .env
 npm.cmd install
 npx.cmd prisma generate
 npx.cmd prisma migrate deploy
-npx.cmd tsx prisma/seed.ts
+npm.cmd run seed   # or `npm run seed` (idempotent; promotes existing USER matching ADMIN_EMAIL without resetting password)
 npm.cmd run dev
 ```
 
