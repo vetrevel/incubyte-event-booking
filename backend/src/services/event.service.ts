@@ -195,4 +195,23 @@ export class EventService {
       throw error;
     }
   }
+
+  async deleteEvent(id: string): Promise<void> {
+    const existing = await this.prisma.event.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundError('Event not found');
+    }
+
+    try {
+      await this.prisma.event.delete({ where: { id } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundError('Event not found');
+      }
+      throw error;
+    }
+  }
 }
