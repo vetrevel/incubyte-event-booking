@@ -71,4 +71,17 @@ export class EventService {
       throw error;
     }
   }
+
+  async listUpcomingEvents(): Promise<EventResponse[]> {
+    const events = await this.prisma.event.findMany({
+      where: {
+        dateTime: { gt: new Date() },
+      },
+      orderBy: {
+        dateTime: 'asc',
+      },
+    });
+
+    return events.map(toEventResponse);
+  }
 }

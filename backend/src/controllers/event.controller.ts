@@ -18,4 +18,17 @@ export class EventController {
       next(error);
     }
   };
+
+  list = async (
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const events = await this.eventService.listUpcomingEvents();
+      res.status(200).json({ events });
+    } catch (error) {
+      next(error);
+    }
+  };
 }
