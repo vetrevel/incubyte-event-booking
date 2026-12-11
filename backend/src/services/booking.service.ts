@@ -18,6 +18,19 @@ export interface BookingResponse {
   cancelledAt?: Date;
 }
 
+export interface BookingEventSummary {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: Date;
+}
+
+export interface MyBookingResponse extends BookingResponse {
+  event: BookingEventSummary;
+  canCancel: boolean;
+}
+
 export function toBookingResponse(booking: Booking): BookingResponse {
   const response: BookingResponse = {
     id: booking.id,
@@ -110,5 +123,32 @@ export class BookingService {
     });
 
     return toBookingResponse(created);
+  }
+
+  async getUserBookings(userId: string): Promise<MyBookingResponse[]> {
+    const now = new Date();
+    const bookings = await this.prisma.booking.findMany({
+      where: { userId },
+      include: {
+        event: {
+          select: {
+            eventCode: true,
+            name: true,
+            venue: true,
+            category: true,
+            dateTime: true,
+          },
+        },
+      },
+      orderBy: [{ bookedAt: 'desc' }, { id: 'asc' }],
+    });
+
+    return bookings.map((booking) => ({
+      ...toBookingResponse(booking),
+      event: booking.event,
+      canCancel:
+        booking.status === BookingStatus.confirmed &&
+        booking.event.dateTime.getTime() > now.getTime(),
+    }));
   }
 }

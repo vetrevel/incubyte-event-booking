@@ -9,6 +9,7 @@ import { NotFoundError } from './lib/errors';
 import { createPrisma } from './lib/prisma';
 import { errorHandler } from './middleware/error.middleware';
 import { createAuthRouter } from './routes/auth.routes';
+import { createBookingRouter } from './routes/booking.routes';
 import { createEventRouter } from './routes/event.routes';
 import { AuthService } from './services/auth.service';
 import { BookingService } from './services/booking.service';
@@ -36,6 +37,7 @@ export function createApp(prismaClient?: PrismaClient): Express {
 
   app.use('/api/auth', createAuthRouter(authController));
   app.use('/api/events', createEventRouter(eventController, bookingController));
+  app.use('/api/bookings', createBookingRouter(bookingController));
 
   app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
     next(new NotFoundError(`Route ${req.method} ${req.originalUrl} not found`));
