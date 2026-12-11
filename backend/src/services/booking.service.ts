@@ -1,6 +1,7 @@
 import { Booking, BookingStatus, PrismaClient } from '@prisma/client';
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from '../lib/errors';
@@ -150,5 +151,72 @@ export class BookingService {
         booking.status === BookingStatus.confirmed &&
         booking.event.dateTime.getTime() > now.getTime(),
     }));
+  }
+
+  async cancelBooking(
+    userId: string,
+    bookingId: string,
+  ): Promise<BookingResponse> {
+    const now = new Date();
+
+    const cancelled = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.booking.updateMany({
+        where: {
+          id: bookingId,
+          userId,
+          status: BookingStatus.confirmed,
+          event: {
+            dateTime: { gt: now },
+          },
+        },
+        data: {
+          status: BookingStatus.cancelled,
+          cancelledAt: now,
+        },
+      });
+
+      if (updated.count === 0) {
+        const existing = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: {
+            event: {
+              select: { dateTime: true },
+            },
+          },
+        });
+
+        if (!existing) {
+          throw new NotFoundError('Booking not found');
+        }
+        if (existing.userId !== userId) {
+          throw new ForbiddenError('You can only cancel your own bookings');
+        }
+        if (existing.status === BookingStatus.cancelled) {
+          throw new ConflictError(
+            'Booking is already cancelled',
+            'BOOKING_ALREADY_CANCELLED',
+          );
+        }
+        throw new ConflictError(
+          'Cannot cancel a booking after the event has started',
+          'EVENT_STARTED',
+        );
+      }
+
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+      });
+
+      await tx.event.update({
+        where: { id: booking.eventId },
+        data: {
+          seatsAvailable: { increment: booking.tickets },
+        },
+      });
+
+      return booking;
+    });
+
+    return toBookingResponse(cancelled);
   }
 }
