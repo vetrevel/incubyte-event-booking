@@ -101,6 +101,17 @@ export const updateEventSchema = z
 
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 
+export const addSeatsSchema = z.object({
+  seats: z
+    .number()
+    .int('seats must be a whole number')
+    .min(1, 'seats must be at least 1')
+    .max(1_000_000, 'seats cannot exceed 1,000,000')
+    .refine((value) => Number.isSafeInteger(value), 'seats must be a safe integer'),
+});
+
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;
+
 export interface SearchEventsInput {
   name?: string;
   venue?: string;

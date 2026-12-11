@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { EventService } from '../services/event.service';
 import {
+  addSeatsSchema,
   createEventSchema,
   parseSearchEventsQuery,
   updateEventSchema,
@@ -62,6 +63,23 @@ export class EventController {
       const event = await this.eventService.updateEvent(
         String(req.params.id),
         input,
+      );
+      res.status(200).json({ event });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  addSeats = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const { seats } = addSeatsSchema.parse(req.body);
+      const event = await this.eventService.addSeats(
+        String(req.params.id),
+        seats,
       );
       res.status(200).json({ event });
     } catch (error) {

@@ -210,6 +210,27 @@ export class EventService {
     }
   }
 
+  async addSeats(id: string, seats: number): Promise<EventResponse> {
+    try {
+      const updated = await this.prisma.event.update({
+        where: { id },
+        data: {
+          seatsAvailable: { increment: seats },
+        },
+      });
+
+      return toEventResponse(updated);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundError('Event not found');
+      }
+      throw error;
+    }
+  }
+
   async deleteEvent(id: string): Promise<void> {
     const existing = await this.prisma.event.findUnique({ where: { id } });
     if (!existing) {
