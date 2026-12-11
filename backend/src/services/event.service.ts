@@ -219,14 +219,39 @@ export class EventService {
       throw new NotFoundError('Event not found');
     }
 
+    const existingBooking = await this.prisma.booking.findFirst({
+      where: { eventId: id },
+      select: { id: true },
+    });
+    if (existingBooking) {
+      throw new ConflictError(
+        'Cannot delete an event with existing booking history',
+        'EVENT_HAS_BOOKINGS',
+      );
+    }
+
     try {
       await this.prisma.event.delete({ where: { id } });
     } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2025') {
+          throw new NotFoundError('Event not found');
+        }
+        if (error.code === 'P2003') {
+          throw new ConflictError(
+            'Cannot delete an event with existing booking history',
+            'EVENT_HAS_BOOKINGS',
+          );
+        }
+      }
       if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
+        error instanceof Error &&
+        /foreign key constraint/i.test(error.message)
       ) {
-        throw new NotFoundError('Event not found');
+        throw new ConflictError(
+          'Cannot delete an event with existing booking history',
+          'EVENT_HAS_BOOKINGS',
+        );
       }
       throw error;
     }
