@@ -10,6 +10,7 @@ export function createEventRouter(eventController: EventController): Router {
   router.get('/', eventController.list);
   router.get('/search', eventController.search);
   router.post('/', requireAdmin, eventController.create);
+  router.put('/:id', requireAdmin, eventController.update);
 
   return router;
 }

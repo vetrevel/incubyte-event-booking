@@ -3,6 +3,7 @@ import { EventService } from '../services/event.service';
 import {
   createEventSchema,
   parseSearchEventsQuery,
+  updateEventSchema,
 } from '../validators/event.validator';
 
 export class EventController {
@@ -46,6 +47,23 @@ export class EventController {
       );
       const events = await this.eventService.searchEvents(filters);
       res.status(200).json({ events });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  update = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const input = updateEventSchema.parse(req.body);
+      const event = await this.eventService.updateEvent(
+        String(req.params.id),
+        input,
+      );
+      res.status(200).json({ event });
     } catch (error) {
       next(error);
     }

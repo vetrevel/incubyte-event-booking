@@ -52,6 +52,37 @@ export const createEventSchema = z.object({
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
+export const updateEventSchema = z
+  .object({
+    eventCode: z
+      .string()
+      .trim()
+      .min(1, 'eventCode cannot be empty')
+      .transform((val) => val.toUpperCase())
+      .optional(),
+    name: z.string().trim().min(1, 'name cannot be empty').optional(),
+    venue: z.string().trim().min(1, 'venue cannot be empty').optional(),
+    category: z
+      .string()
+      .trim()
+      .min(1, 'category cannot be empty')
+      .transform((val) => val.toLowerCase())
+      .optional(),
+    dateTime: futureIsoDateTimeSchema.optional(),
+    ticketPrice: ticketPriceSchema.optional(),
+    seatsAvailable: z
+      .number()
+      .int('seatsAvailable must be a whole number')
+      .min(0, 'seatsAvailable must be at least 0')
+      .optional(),
+  })
+  .refine(
+    (data) => Object.values(data).some((value) => value !== undefined),
+    'At least one field must be provided for update',
+  );
+
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+
 export interface SearchEventsInput {
   name?: string;
   venue?: string;

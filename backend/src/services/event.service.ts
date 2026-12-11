@@ -1,10 +1,11 @@
 import { Event, Prisma, PrismaClient } from '@prisma/client';
-import { ConflictError } from '../lib/errors';
+import { ConflictError, NotFoundError } from '../lib/errors';
 import {
   CreateEventInput,
   paiseToRupees,
   rupeesToPaise,
   SearchEventsInput,
+  UpdateEventInput,
 } from '../validators/event.validator';
 
 export interface EventResponse {
@@ -131,5 +132,67 @@ export class EventService {
     });
 
     return events.map(toEventResponse);
+  }
+
+  async updateEvent(
+    id: string,
+    input: UpdateEventInput,
+  ): Promise<EventResponse> {
+    const existing = await this.prisma.event.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundError('Event not found');
+    }
+
+    const normalizedCode = input.eventCode?.trim().toUpperCase();
+    if (normalizedCode !== undefined && normalizedCode !== existing.eventCode) {
+      const codeOwner = await this.prisma.event.findUnique({
+        where: { eventCode: normalizedCode },
+      });
+      if (codeOwner && codeOwner.id !== existing.id) {
+        throw new ConflictError('An event with this eventCode already exists');
+      }
+    }
+
+    const data: Prisma.EventUpdateInput = {};
+    if (normalizedCode !== undefined) {
+      data.eventCode = normalizedCode;
+    }
+    if (input.name !== undefined) {
+      data.name = input.name.trim();
+    }
+    if (input.venue !== undefined) {
+      data.venue = input.venue.trim();
+    }
+    if (input.category !== undefined) {
+      data.category = input.category.trim().toLowerCase();
+    }
+    if (input.dateTime !== undefined) {
+      data.dateTime = new Date(input.dateTime);
+    }
+    if (input.ticketPrice !== undefined) {
+      data.ticketPricePaise = rupeesToPaise(input.ticketPrice);
+    }
+    if (input.seatsAvailable !== undefined) {
+      data.seatsAvailable = input.seatsAvailable;
+    }
+
+    try {
+      const updated = await this.prisma.event.update({
+        where: { id },
+        data,
+      });
+
+      return toEventResponse(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictError('An event with this eventCode already exists');
+        }
+        if (error.code === 'P2025') {
+          throw new NotFoundError('Event not found');
+        }
+      }
+      throw error;
+    }
   }
 }
