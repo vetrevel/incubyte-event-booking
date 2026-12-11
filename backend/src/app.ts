@@ -3,10 +3,13 @@ import cors from 'cors';
 import express, { Express, Request, Response } from 'express';
 import { getAuthConfig } from './config/env';
 import { AuthController } from './controllers/auth.controller';
+import { EventController } from './controllers/event.controller';
 import { createPrisma } from './lib/prisma';
 import { errorHandler } from './middleware/error.middleware';
 import { createAuthRouter } from './routes/auth.routes';
+import { createEventRouter } from './routes/event.routes';
 import { AuthService } from './services/auth.service';
+import { EventService } from './services/event.service';
 
 export function createApp(prismaClient?: PrismaClient): Express {
   getAuthConfig();
@@ -14,6 +17,8 @@ export function createApp(prismaClient?: PrismaClient): Express {
   const prisma = prismaClient ?? createPrisma();
   const authService = new AuthService(prisma);
   const authController = new AuthController(authService);
+  const eventService = new EventService(prisma);
+  const eventController = new EventController(eventService);
 
   const app = express();
 
@@ -25,6 +30,7 @@ export function createApp(prismaClient?: PrismaClient): Express {
   });
 
   app.use('/api/auth', createAuthRouter(authController));
+  app.use('/api/events', createEventRouter(eventController));
 
   app.use(errorHandler);
 
