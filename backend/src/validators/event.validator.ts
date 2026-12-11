@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ValidationError } from '../lib/errors';
 
 export function rupeesToPaise(rupees: number): number {
   return Math.round(rupees * 100);
@@ -50,3 +51,128 @@ export const createEventSchema = z.object({
 });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+
+export interface SearchEventsInput {
+  name?: string;
+  venue?: string;
+  category?: string;
+  startDate?: Date;
+  endDate?: Date;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const RUPEES_QUERY_REGEX = /^\d+(\.\d{1,2})?$/;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function readOptionalQueryString(
+  value: unknown,
+  fieldName: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'string') {
+    throw new ValidationError(`${fieldName} must be a single string value`);
+  }
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+function parseSearchDateBoundary(
+  value: string,
+  bound: 'start' | 'end',
+  fieldName: string,
+): Date {
+  const dateOnlyMatch = DATE_ONLY_REGEX.exec(value);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const suffix =
+      bound === 'start' ? 'T00:00:00.000+05:30' : 'T23:59:59.999+05:30';
+    const parsed = new Date(`${value}${suffix}`);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new ValidationError(`${fieldName} is not a valid date`);
+    }
+
+    const istCheck = new Date(parsed.getTime() + IST_OFFSET_MS);
+    if (
+      istCheck.getUTCFullYear() !== year ||
+      istCheck.getUTCMonth() + 1 !== month ||
+      istCheck.getUTCDate() !== day
+    ) {
+      throw new ValidationError(`${fieldName} is not a valid calendar date`);
+    }
+    return parsed;
+  }
+
+  const isoCheck = z.string().datetime({ offset: true }).safeParse(value);
+  if (!isoCheck.success) {
+    throw new ValidationError(
+      `${fieldName} must be YYYY-MM-DD or an ISO timestamp with timezone`,
+    );
+  }
+  return new Date(value);
+}
+
+function parseOptionalRupeesParam(
+  rawValue: unknown,
+  fieldName: string,
+): number | undefined {
+  const text = readOptionalQueryString(rawValue, fieldName);
+  if (text === undefined) {
+    return undefined;
+  }
+  if (!RUPEES_QUERY_REGEX.test(text)) {
+    throw new ValidationError(
+      `${fieldName} must be a non-negative number with at most 2 decimal places`,
+    );
+  }
+  const numeric = Number(text);
+  if (!Number.isFinite(numeric) || numeric < 0) {
+    throw new ValidationError(`${fieldName} must be a non-negative number`);
+  }
+  return numeric;
+}
+
+export function parseSearchEventsQuery(
+  query: Record<string, unknown>,
+): SearchEventsInput {
+  const name = readOptionalQueryString(query.name, 'name');
+  const venue = readOptionalQueryString(query.venue, 'venue');
+  const rawCategory = readOptionalQueryString(query.category, 'category');
+  const category = rawCategory?.toLowerCase();
+
+  const rawStartDate = readOptionalQueryString(query.startDate, 'startDate');
+  const rawEndDate = readOptionalQueryString(query.endDate, 'endDate');
+
+  const startDate = rawStartDate
+    ? parseSearchDateBoundary(rawStartDate, 'start', 'startDate')
+    : undefined;
+  const endDate = rawEndDate
+    ? parseSearchDateBoundary(rawEndDate, 'end', 'endDate')
+    : undefined;
+
+  if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
+    throw new ValidationError('startDate must not be after endDate');
+  }
+
+  const minPrice = parseOptionalRupeesParam(query.minPrice, 'minPrice');
+  const maxPrice = parseOptionalRupeesParam(query.maxPrice, 'maxPrice');
+
+  if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+    throw new ValidationError('minPrice must not exceed maxPrice');
+  }
+
+  return {
+    name,
+    venue,
+    category,
+    startDate,
+    endDate,
+    minPrice,
+    maxPrice,
+  };
+}

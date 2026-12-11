@@ -4,6 +4,7 @@ import {
   CreateEventInput,
   paiseToRupees,
   rupeesToPaise,
+  SearchEventsInput,
 } from '../validators/event.validator';
 
 export interface EventResponse {
@@ -77,6 +78,53 @@ export class EventService {
       where: {
         dateTime: { gt: new Date() },
       },
+      orderBy: {
+        dateTime: 'asc',
+      },
+    });
+
+    return events.map(toEventResponse);
+  }
+
+  async searchEvents(filters: SearchEventsInput): Promise<EventResponse[]> {
+    const dateTimeFilter: Prisma.DateTimeFilter = {
+      gt: new Date(),
+    };
+
+    if (filters.startDate) {
+      dateTimeFilter.gte = filters.startDate;
+    }
+    if (filters.endDate) {
+      dateTimeFilter.lte = filters.endDate;
+    }
+
+    const priceFilter: Prisma.IntFilter = {};
+    if (filters.minPrice !== undefined) {
+      priceFilter.gte = rupeesToPaise(filters.minPrice);
+    }
+    if (filters.maxPrice !== undefined) {
+      priceFilter.lte = rupeesToPaise(filters.maxPrice);
+    }
+
+    const where: Prisma.EventWhereInput = {
+      dateTime: dateTimeFilter,
+    };
+
+    if (filters.name !== undefined) {
+      where.name = { contains: filters.name };
+    }
+    if (filters.venue !== undefined) {
+      where.venue = { contains: filters.venue };
+    }
+    if (filters.category !== undefined) {
+      where.category = filters.category;
+    }
+    if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
+      where.ticketPricePaise = priceFilter;
+    }
+
+    const events = await this.prisma.event.findMany({
+      where,
       orderBy: {
         dateTime: 'asc',
       },
