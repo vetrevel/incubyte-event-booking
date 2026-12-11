@@ -1,0 +1,29 @@
+TZ=America/Los_Angeles exit=0
+
+> event-booking-backend@1.0.0 test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/mkvet/Downloads/incubyte-event-booking/backend[39m
+
+ [32m✓[39m tests/seed.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1614[2mms[22m[39m
+   [33m[2m✓[22m[39m Feature E — Admin seed script[2m > [22mruns the admin seed via npm run seed and configures prisma.seed in package.json [33m 980[2mms[22m[39m
+ [32m✓[39m tests/events.create.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 1173[2mms[22m[39m
+ [32m✓[39m tests/events.search.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 1157[2mms[22m[39m
+ [32m✓[39m tests/events.update.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 1001[2mms[22m[39m
+ [32m✓[39m tests/auth.login.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 869[2mms[22m[39m
+ [32m✓[39m tests/auth.register.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 612[2mms[22m[39m
+ [32m✓[39m tests/events.delete.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 575[2mms[22m[39m
+ [32m✓[39m tests/events.p2002.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 413[2mms[22m[39m
+ [32m✓[39m tests/events.list.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 400[2mms[22m[39m
+ [32m✓[39m tests/db.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 90[2mms[22m[39m
+ [32m✓[39m tests/auth.middleware.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+ [32m✓[39m tests/admin.middleware.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 53[2mms[22m[39m
+ [32m✓[39m tests/health.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/app.not-found.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 30[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m14 passed[39m[22m[90m (14)[39m
+[2m      Tests [22m [1m[32m83 passed[39m[22m[90m (83)[39m
+[2m   Start at [22m 14:11:13
+[2m   Duration [22m 17.02s[2m (transform 322ms, setup 127ms, collect 3.97s, tests 8.10s, environment 3ms, prepare 1.37s)[22m
+
