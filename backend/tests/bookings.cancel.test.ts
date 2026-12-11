@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
 import { signAuthToken } from '../src/utils/jwt';
@@ -88,6 +88,10 @@ describe('Feature 6 — POST /api/bookings/:id/cancel', () => {
 
     eventId = event.id;
     bookingId = booking.id;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   afterAll(async () => {
@@ -272,5 +276,57 @@ describe('Feature 6 — POST /api/bookings/:id/cancel', () => {
       where: { id: bookingId },
     });
     expect(storedBooking!.status).toBe('confirmed');
+  });
+
+  it('10. returns 403 FORBIDDEN when non-owner tries to cancel an already-cancelled booking', async () => {
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: 'cancelled', cancelledAt: new Date() },
+    });
+
+    const res = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${otherUserToken}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+
+    const storedEvent = await prisma.event.findUnique({ where: { id: eventId } });
+    expect(storedEvent!.seatsAvailable).toBe(7);
+  });
+
+  it('11. forbids cancellation (409 EVENT_STARTED) and reports canCancel: false when event dateTime equals now', async () => {
+    const exactNow = new Date();
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { dateTime: exactNow },
+    });
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(exactNow);
+
+    const meRes = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(meRes.status).toBe(200);
+    const mine = meRes.body.bookings.find(
+      (b: { id: string }) => b.id === bookingId,
+    );
+    expect(mine.canCancel).toBe(false);
+
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(cancelRes.status).toBe(409);
+    expect(cancelRes.body.error.code).toBe('EVENT_STARTED');
+
+    const storedBooking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+    });
+    expect(storedBooking!.status).toBe('confirmed');
+    expect(storedBooking!.cancelledAt).toBeNull();
+
+    const storedEvent = await prisma.event.findUnique({ where: { id: eventId } });
+    expect(storedEvent!.seatsAvailable).toBe(7);
   });
 });

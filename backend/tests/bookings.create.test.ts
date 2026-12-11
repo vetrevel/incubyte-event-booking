@@ -436,4 +436,80 @@ describe('Feature 4 — POST /api/events/:id/book', () => {
     const stored = await prisma.event.findUnique({ where: { id: futureEventId } });
     expect(stored!.seatsAvailable).toBe(10);
   });
+
+  it('allows tickets at max signed 32-bit int (2147483647) through validation and returns 409 INSUFFICIENT_SEATS on a small event', async () => {
+    const res = await request(app)
+      .post(`/api/events/${futureEventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2_147_483_647 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('INSUFFICIENT_SEATS');
+
+    const stored = await prisma.event.findUnique({ where: { id: futureEventId } });
+    expect(stored!.seatsAvailable).toBe(10);
+  });
+
+  it('stores and returns fractional rupee price unitPrice 499.5 when ticketPricePaise is 49950', async () => {
+    const fractionalEvent = await prisma.event.create({
+      data: {
+        eventCode: 'FRAC-01',
+        name: 'Fractional Rupee Show',
+        venue: 'Auditorium',
+        category: 'concert',
+        dateTime: futureDate,
+        ticketPricePaise: 49950,
+        seatsAvailable: 10,
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/events/${fractionalEvent.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.booking).toMatchObject({
+      eventId: fractionalEvent.id,
+      tickets: 2,
+      unitPrice: 499.5,
+      totalPrice: 999,
+      status: 'confirmed',
+    });
+
+    const stored = await prisma.booking.findUnique({
+      where: { id: res.body.booking.id },
+    });
+    expect(stored!.unitPricePaise).toBe(49950);
+    expect(stored!.totalPricePaise).toBe(99900);
+  });
+
+  it('keeps original unitPrice and totalPrice in GET /api/bookings/me after PUT changes event ticketPrice', async () => {
+    const firstRes = await request(app)
+      .post(`/api/events/${futureEventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 2 });
+    expect(firstRes.status).toBe(201);
+
+    const updateRes = await request(app)
+      .put(`/api/events/${futureEventId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: 950 });
+    expect(updateRes.status).toBe(200);
+
+    const meRes = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(meRes.status).toBe(200);
+
+    const bookingItem = meRes.body.bookings.find(
+      (b: { id: string }) => b.id === firstRes.body.booking.id,
+    );
+    expect(bookingItem).toMatchObject({
+      id: firstRes.body.booking.id,
+      tickets: 2,
+      unitPrice: 500,
+      totalPrice: 1000,
+    });
+  });
 });
