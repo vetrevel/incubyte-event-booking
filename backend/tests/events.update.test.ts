@@ -113,6 +113,7 @@ describe('Feature d — PUT /api/events/:id', () => {
       ticketPrice: 549.75,
       seatsAvailable: 100,
     });
+    expect(res.body.event).not.toHaveProperty('ticketPricePaise');
 
     const stored = await prisma.event.findUnique({ where: { id: event1Id } });
     expect(stored!.ticketPricePaise).toBe(54975);
@@ -185,17 +186,35 @@ describe('Feature d — PUT /api/events/:id', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({});
     expect(emptyRes.status).toBe(400);
+    expect(emptyRes.body.error.code).toBe('VALIDATION_ERROR');
 
     const pastRes = await request(app)
       .put(`/api/events/${event2Id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ dateTime: new Date(Date.now() - 60_000).toISOString() });
     expect(pastRes.status).toBe(400);
+    expect(pastRes.body.error.code).toBe('VALIDATION_ERROR');
 
     const noTzRes = await request(app)
       .put(`/api/events/${event2Id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ dateTime: '2030-09-05T19:00:00' });
     expect(noTzRes.status).toBe(400);
+    expect(noTzRes.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 404 NOT_FOUND with standard error shape for non-UUID event id', async () => {
+    const res = await request(app)
+      .put('/api/events/not-a-valid-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Should Not Crash' });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: {
+        code: 'NOT_FOUND',
+        message: expect.any(String),
+      },
+    });
   });
 });

@@ -202,6 +202,8 @@ describe('Feature c — GET /api/events/search', () => {
       'IST-NEXT-00',
       'IST-NEXT-01',
     ]);
+    expect(res.body.events[0].ticketPrice).toBe(500);
+    expect(res.body.events[0]).not.toHaveProperty('ticketPricePaise');
   });
 
   it('returns 400 when minPrice > maxPrice, startDate > endDate, or filter values are invalid', async () => {
@@ -210,30 +212,35 @@ describe('Feature c — GET /api/events/search', () => {
       .query({ minPrice: '500', maxPrice: '100' })
       .set('Authorization', `Bearer ${userToken}`);
     expect(badPriceRange.status).toBe(400);
+    expect(badPriceRange.body.error.code).toBe('VALIDATION_ERROR');
 
     const badDateRange = await request(app)
       .get('/api/events/search')
       .query({ startDate: '2030-06-20', endDate: '2030-06-15' })
       .set('Authorization', `Bearer ${userToken}`);
     expect(badDateRange.status).toBe(400);
+    expect(badDateRange.body.error.code).toBe('VALIDATION_ERROR');
 
     const invalidPrice = await request(app)
       .get('/api/events/search')
       .query({ minPrice: '-5' })
       .set('Authorization', `Bearer ${userToken}`);
     expect(invalidPrice.status).toBe(400);
+    expect(invalidPrice.body.error.code).toBe('VALIDATION_ERROR');
 
     const invalidCalendarDate = await request(app)
       .get('/api/events/search')
       .query({ startDate: '2030-02-30' })
       .set('Authorization', `Bearer ${userToken}`);
     expect(invalidCalendarDate.status).toBe(400);
+    expect(invalidCalendarDate.body.error.code).toBe('VALIDATION_ERROR');
 
     const invalidDateNoTz = await request(app)
       .get('/api/events/search')
       .query({ startDate: '2030-06-15T10:00:00' })
       .set('Authorization', `Bearer ${userToken}`);
     expect(invalidDateNoTz.status).toBe(400);
+    expect(invalidDateNoTz.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
 

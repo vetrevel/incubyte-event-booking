@@ -105,4 +105,18 @@ describe('Feature e — DELETE /api/events/:id', () => {
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('returns 404 NOT_FOUND with standard error shape for a non-UUID event id', async () => {
+    const res = await request(app)
+      .delete('/api/events/not-a-valid-uuid')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: {
+        code: 'NOT_FOUND',
+        message: expect.any(String),
+      },
+    });
+  });
 });

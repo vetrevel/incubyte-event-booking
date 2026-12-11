@@ -267,4 +267,77 @@ describe('Feature a — POST /api/events', () => {
     const statuses = [res1.status, res2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([201, 409]);
   });
+
+  it('returns 400 VALIDATION_ERROR for an empty POST body', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: expect.any(String),
+    });
+  });
+
+  it('returns 400 INVALID_JSON with standard error shape for malformed JSON body', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Content-Type', 'application/json')
+      .send('{"name": "broken json');
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: {
+        code: 'INVALID_JSON',
+        message: expect.any(String),
+      },
+    });
+    expect(res.body.error.message.trim().length).toBeGreaterThan(0);
+  });
+
+  it('converts 19.99 and 0.29 rupees to 1999 and 29 paise accurately', async () => {
+    const res1 = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PAISE-1999',
+        name: 'Precision Event One',
+        venue: 'Hall One',
+        category: 'concert',
+        dateTime: futureIso(),
+        ticketPrice: 19.99,
+        seatsAvailable: 25,
+      });
+    expect(res1.status).toBe(201);
+    expect(res1.body.event.ticketPrice).toBe(19.99);
+    expect(res1.body.event).not.toHaveProperty('ticketPricePaise');
+
+    const res2 = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PAISE-0029',
+        name: 'Precision Event Two',
+        venue: 'Hall Two',
+        category: 'concert',
+        dateTime: futureIso(),
+        ticketPrice: 0.29,
+        seatsAvailable: 25,
+      });
+    expect(res2.status).toBe(201);
+    expect(res2.body.event.ticketPrice).toBe(0.29);
+    expect(res2.body.event).not.toHaveProperty('ticketPricePaise');
+
+    const stored1 = await prisma.event.findUnique({
+      where: { eventCode: 'PAISE-1999' },
+    });
+    const stored2 = await prisma.event.findUnique({
+      where: { eventCode: 'PAISE-0029' },
+    });
+    expect(stored1!.ticketPricePaise).toBe(1999);
+    expect(stored2!.ticketPricePaise).toBe(29);
+  });
 });
