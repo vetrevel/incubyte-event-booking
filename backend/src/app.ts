@@ -1,9 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import cors from 'cors';
-import express, { Express, Request, Response } from 'express';
+import express, { Express, NextFunction, Request, Response } from 'express';
 import { getAuthConfig } from './config/env';
 import { AuthController } from './controllers/auth.controller';
 import { EventController } from './controllers/event.controller';
+import { NotFoundError } from './lib/errors';
 import { createPrisma } from './lib/prisma';
 import { errorHandler } from './middleware/error.middleware';
 import { createAuthRouter } from './routes/auth.routes';
@@ -31,6 +32,10 @@ export function createApp(prismaClient?: PrismaClient): Express {
 
   app.use('/api/auth', createAuthRouter(authController));
   app.use('/api/events', createEventRouter(eventController));
+
+  app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
+    next(new NotFoundError(`Route ${req.method} ${req.originalUrl} not found`));
+  });
 
   app.use(errorHandler);
 
