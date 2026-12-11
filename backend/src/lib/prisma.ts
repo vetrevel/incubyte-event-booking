@@ -18,6 +18,20 @@ function resolvePrismaDir(): string {
   }
 }
 
+function assertPersistentSqliteTarget(targetPath: string, queryString = ''): void {
+  const normalizedTarget = targetPath.trim().toLowerCase();
+  if (normalizedTarget === ':memory:') {
+    throw new Error('In-memory SQLite databases are not permitted.');
+  }
+
+  if (queryString !== '') {
+    const params = new URLSearchParams(queryString);
+    if (params.get('mode')?.toLowerCase() === 'memory') {
+      throw new Error('In-memory SQLite databases are not permitted.');
+    }
+  }
+}
+
 export function resolveSqliteDatabasePath(databaseUrl?: string): string {
   const rawUrl = databaseUrl ?? process.env.DATABASE_URL;
   if (!rawUrl || rawUrl.trim() === '') {
@@ -25,17 +39,29 @@ export function resolveSqliteDatabasePath(databaseUrl?: string): string {
   }
 
   const trimmedUrl = rawUrl.trim();
-  if (trimmedUrl === ':memory:' || trimmedUrl === 'file::memory:') {
-    throw new Error('In-memory SQLite databases are not permitted.');
+  let filePath: string;
+
+  if (trimmedUrl.startsWith('file:///')) {
+    const parsed = new URL(trimmedUrl);
+    assertPersistentSqliteTarget(parsed.pathname, parsed.search.slice(1));
+    filePath = fileURLToPath(parsed);
+  } else if (trimmedUrl.startsWith('file:')) {
+    const withoutScheme = trimmedUrl.slice('file:'.length);
+    const queryIndex = withoutScheme.indexOf('?');
+    const pathPart =
+      queryIndex >= 0 ? withoutScheme.slice(0, queryIndex) : withoutScheme;
+    const queryPart =
+      queryIndex >= 0 ? withoutScheme.slice(queryIndex + 1) : '';
+
+    assertPersistentSqliteTarget(pathPart, queryPart);
+    filePath = pathPart;
+  } else {
+    assertPersistentSqliteTarget(trimmedUrl);
+    filePath = trimmedUrl;
   }
 
-  let filePath: string;
-  if (trimmedUrl.startsWith('file:///')) {
-    filePath = fileURLToPath(trimmedUrl);
-  } else if (trimmedUrl.startsWith('file:')) {
-    filePath = trimmedUrl.slice('file:'.length);
-  } else {
-    filePath = trimmedUrl;
+  if (!filePath || filePath.trim() === '') {
+    throw new Error('DATABASE_URL must specify a persistent SQLite file path.');
   }
 
   if (path.isAbsolute(filePath)) {
