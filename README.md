@@ -66,6 +66,22 @@ cd frontend
 npm.cmd test
 ```
 
+## API Endpoints
+
+### Health
+- `GET /api/health` — Returns `{ status: "ok" }`.
+
+### Authentication
+- `POST /api/auth/register` — Register a regular `USER` (`{ name, email, password }`). Returns `201` with `{ token, user }`.
+- `POST /api/auth/login` — Authenticate user (`{ email, password }`). Returns `200` with `{ token, user }`.
+
+### Events (Protected — requires `Authorization: Bearer <token>`)
+- `POST /api/events` *(Admin only)* — Create event (`{ eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable }`). `ticketPrice` accepts rupees (max 2 decimals, stored as integer paise). `dateTime` requires an ISO timestamp with timezone in the future. Returns `201` with `{ event }`.
+- `GET /api/events` *(Authenticated)* — List all upcoming events (`dateTime > now`), ordered by `dateTime` ascending. Returns `200` with `{ events }`.
+- `GET /api/events/search` *(Authenticated)* — Search upcoming events by `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact, case-insensitive), `startDate`/`endDate` (ISO timestamp with timezone or `YYYY-MM-DD` in `Asia/Kolkata` `00:00:00.000`–`23:59:59.999`), and `minPrice`/`maxPrice` (rupees, inclusive). Filters combine with `AND`. Returns `200` with `{ events }`.
+- `PUT /api/events/:id` *(Admin only)* — Partial update of an event (at least one field required). Returns `200` with `{ event }`, `404` if unknown, `409` on duplicate `eventCode`.
+- `DELETE /api/events/:id` *(Admin only)* — Delete an event. Returns `204` on success, `404` if unknown.
+
 ## Screenshots
 
 _Screenshots of the completed application will be added after the frontend UI is implemented._

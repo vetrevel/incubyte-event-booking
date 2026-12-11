@@ -1,0 +1,57 @@
+=== STEP C EVENTS CRUD & SEARCH TEST REPORT (Node v22.24.0) ===
+
+--- RUN 1 ---
+
+> event-booking-backend@1.0.0 test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/mkvet/Downloads/incubyte-event-booking/backend[39m
+
+ [32m✓[39m tests/seed.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1604[2mms[22m[39m
+   [33m[2m✓[22m[39m Feature E — Admin seed script[2m > [22mruns the admin seed via npm run seed and configures prisma.seed in package.json [33m 966[2mms[22m[39m
+ [32m✓[39m tests/events.update.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 886[2mms[22m[39m
+ [32m✓[39m tests/events.create.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 836[2mms[22m[39m
+ [32m✓[39m tests/events.search.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 825[2mms[22m[39m
+ [32m✓[39m tests/auth.login.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 830[2mms[22m[39m
+ [32m✓[39m tests/auth.register.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 618[2mms[22m[39m
+ [32m✓[39m tests/events.delete.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 500[2mms[22m[39m
+ [32m✓[39m tests/events.list.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 393[2mms[22m[39m
+ [32m✓[39m tests/db.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m tests/auth.middleware.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m tests/admin.middleware.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 54[2mms[22m[39m
+ [32m✓[39m tests/health.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 36[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m71 passed[39m[22m[90m (71)[39m
+[2m   Start at [22m 03:23:24
+[2m   Duration [22m 14.32s[2m (transform 305ms, setup 108ms, collect 3.27s, tests 6.71s, environment 2ms, prepare 1.13s)[22m
+
+
+--- RUN 2 ---
+
+> event-booking-backend@1.0.0 test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/mkvet/Downloads/incubyte-event-booking/backend[39m
+
+ [32m✓[39m tests/seed.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1574[2mms[22m[39m
+   [33m[2m✓[22m[39m Feature E — Admin seed script[2m > [22mruns the admin seed via npm run seed and configures prisma.seed in package.json [33m 949[2mms[22m[39m
+ [32m✓[39m tests/events.update.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 866[2mms[22m[39m
+ [32m✓[39m tests/events.create.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 816[2mms[22m[39m
+ [32m✓[39m tests/auth.login.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 833[2mms[22m[39m
+ [32m✓[39m tests/events.search.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 848[2mms[22m[39m
+ [32m✓[39m tests/auth.register.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 617[2mms[22m[39m
+ [32m✓[39m tests/events.delete.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 461[2mms[22m[39m
+ [32m✓[39m tests/events.list.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 383[2mms[22m[39m
+ [32m✓[39m tests/db.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 77[2mms[22m[39m
+ [32m✓[39m tests/auth.middleware.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/admin.middleware.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 58[2mms[22m[39m
+ [32m✓[39m tests/health.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 33[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m71 passed[39m[22m[90m (71)[39m
+[2m   Start at [22m 03:23:40
+[2m   Duration [22m 13.92s[2m (transform 279ms, setup 104ms, collect 3.10s, tests 6.62s, environment 2ms, prepare 1.10s)[22m
+
