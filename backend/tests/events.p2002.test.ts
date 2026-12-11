@@ -159,7 +159,7 @@ describe('Step C.1 — Deterministic Prisma P2002 unique-constraint handling', (
           >;
         }
         return prisma.event.findUnique(args);
-      }) as typeof testPrisma.event.findUnique);
+      }) as unknown as typeof testPrisma.event.findUnique);
 
     try {
       const res = await request(app)
