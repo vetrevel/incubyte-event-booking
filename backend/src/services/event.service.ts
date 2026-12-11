@@ -1,5 +1,6 @@
 import { Event, Prisma, PrismaClient } from '@prisma/client';
 import { ConflictError, NotFoundError } from '../lib/errors';
+import { MAX_SQLITE_INT32 } from '../validators/booking.validator';
 import {
   CreateEventInput,
   paiseToRupees,
@@ -224,21 +225,35 @@ export class EventService {
   }
 
   async addSeats(id: string, seats: number): Promise<EventResponse> {
-    try {
-      const updated = await this.prisma.event.update({
-        where: { id },
+    const updatedEvent = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.event.updateMany({
+        where: {
+          id,
+          seatsAvailable: { lte: MAX_SQLITE_INT32 - seats },
+        },
         data: {
           seatsAvailable: { increment: seats },
         },
       });
 
-      return toEventResponse(updated);
-    } catch (error) {
-      if (isPrismaErrorCode(error, 'P2025')) {
-        throw new NotFoundError('Event not found');
+      if (updated.count === 0) {
+        const existing = await tx.event.findUnique({
+          where: { id },
+          select: { id: true },
+        });
+        if (!existing) {
+          throw new NotFoundError('Event not found');
+        }
+        throw new ConflictError(
+          'Adding seats would exceed maximum supported seat capacity',
+          'SEATS_LIMIT_EXCEEDED',
+        );
       }
-      throw error;
-    }
+
+      return tx.event.findUniqueOrThrow({ where: { id } });
+    });
+
+    return toEventResponse(updatedEvent);
   }
 
   async deleteEvent(id: string): Promise<void> {
