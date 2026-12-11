@@ -128,19 +128,20 @@ export class EventService {
     // Apply name/venue matching in application code instead of SQLite LIKE so
     // literal `%`/`_` characters are not treated as SQL wildcards and Unicode
     // case-insensitive matching works beyond SQLite's ASCII-only LIKE folding.
-    const nameNeedle = filters.name?.toLocaleLowerCase();
-    const venueNeedle = filters.venue?.toLocaleLowerCase();
+    // Locale-independent case folding (toLowerCase) is intentional.
+    const nameNeedle = filters.name?.toLowerCase();
+    const venueNeedle = filters.venue?.toLowerCase();
 
     const matched = candidates.filter((event) => {
       if (
         nameNeedle !== undefined &&
-        !event.name.toLocaleLowerCase().includes(nameNeedle)
+        !event.name.toLowerCase().includes(nameNeedle)
       ) {
         return false;
       }
       if (
         venueNeedle !== undefined &&
-        !event.venue.toLocaleLowerCase().includes(venueNeedle)
+        !event.venue.toLowerCase().includes(venueNeedle)
       ) {
         return false;
       }
