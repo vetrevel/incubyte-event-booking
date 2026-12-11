@@ -421,4 +421,19 @@ describe('Feature 4 — POST /api/events/:id/book', () => {
     });
     expect(bookingsCount).toBe(0);
   });
+
+  it('rejects tickets exceeding signed 32-bit int (2147483648 and MAX_SAFE_INTEGER) with 400 VALIDATION_ERROR without changing seats', async () => {
+    for (const tickets of [2_147_483_648, Number.MAX_SAFE_INTEGER]) {
+      const res = await request(app)
+        .post(`/api/events/${futureEventId}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    const stored = await prisma.event.findUnique({ where: { id: futureEventId } });
+    expect(stored!.seatsAvailable).toBe(10);
+  });
 });
