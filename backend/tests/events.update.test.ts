@@ -216,4 +216,27 @@ describe('Feature d — PUT /api/events/:id', () => {
       },
     });
   });
+
+  it('rejects PUT containing seatsAvailable with 400 VALIDATION_ERROR directing to add-seats', async () => {
+    const res = await request(app)
+      .put(`/api/events/${event1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seatsAvailable: 250 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.message).toMatch(/add-seats/i);
+
+    const combinedRes = await request(app)
+      .put(`/api/events/${event1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Should Not Update', seatsAvailable: 0 });
+
+    expect(combinedRes.status).toBe(400);
+    expect(combinedRes.body.error.code).toBe('VALIDATION_ERROR');
+
+    const stored = await prisma.event.findUnique({ where: { id: event1Id } });
+    expect(stored!.seatsAvailable).toBe(100);
+    expect(stored!.name).toBe('Original Show');
+  });
 });
