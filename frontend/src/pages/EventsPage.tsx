@@ -1,35 +1,62 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
-import { listEvents } from '../api/events';
-import type { EventItem } from '../api/types';
+import { listEvents, searchEvents } from '../api/events';
+import type { EventItem, SearchEventsFilters } from '../api/types';
 import { EventCard } from '../components/EventCard';
+import { EventFilterBar } from '../components/EventFilterBar';
 
 export function EventsPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [activeFilters, setActiveFilters] = useState<
+    SearchEventsFilters | undefined
+  >(undefined);
+  const requestIdRef = useRef(0);
 
-  const loadEvents = useCallback(async () => {
+  const loadEvents = useCallback(async (filters?: SearchEventsFilters) => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
 
     try {
-      const response = await listEvents();
+      const response = filters
+        ? await searchEvents(filters)
+        : await listEvents();
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
       setEvents(response.events);
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
       if (error instanceof ApiError) {
         setErrorMessage(error.message);
       } else {
         setErrorMessage('Unable to load events. Please try again.');
       }
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  function handleApplyFilters(filters?: SearchEventsFilters) {
+    setActiveFilters(filters);
+    void loadEvents(filters);
+  }
+
+  function handleResetFilters() {
+    setActiveFilters(undefined);
+    void loadEvents(undefined);
+  }
 
   return (
     <section className="space-y-6">
@@ -42,6 +69,11 @@ export function EventsPage() {
           in IST.
         </p>
       </div>
+
+      <EventFilterBar
+        onApply={handleApplyFilters}
+        onReset={handleResetFilters}
+      />
 
       {isLoading ? (
         <div
@@ -72,7 +104,7 @@ export function EventsPage() {
           <p className="text-sm font-medium text-red-700">{errorMessage}</p>
           <button
             type="button"
-            onClick={() => void loadEvents()}
+            onClick={() => void loadEvents(activeFilters)}
             className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500"
           >
             Retry
