@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
 import { signAuthToken } from '../src/utils/jwt';
+import { resetDb } from './helpers/resetDb';
 
 describe('Feature c — GET /api/events/search', () => {
   const prisma = createPrisma();
@@ -12,8 +13,7 @@ describe('Feature c — GET /api/events/search', () => {
   let userToken = '';
 
   beforeEach(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
 
     const passwordHash = await bcrypt.hash('Password123!', 10);
     const user = await prisma.user.create({
@@ -105,8 +105,7 @@ describe('Feature c — GET /api/events/search', () => {
   });
 
   afterAll(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 
@@ -250,8 +249,7 @@ describe('Step C.1 — Search literal wildcard and Unicode matching', () => {
   let userToken = '';
 
   beforeEach(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
 
     const passwordHash = await bcrypt.hash('Password123!', 10);
     const user = await prisma.user.create({
@@ -316,8 +314,7 @@ describe('Step C.1 — Search literal wildcard and Unicode matching', () => {
   });
 
   afterAll(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 

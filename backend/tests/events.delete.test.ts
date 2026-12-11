@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
 import { signAuthToken } from '../src/utils/jwt';
+import { resetDb } from './helpers/resetDb';
 
 describe('Feature e — DELETE /api/events/:id', () => {
   const prisma = createPrisma();
@@ -14,8 +15,7 @@ describe('Feature e — DELETE /api/events/:id', () => {
   let eventId = '';
 
   beforeEach(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
 
     const passwordHash = await bcrypt.hash('Password123!', 10);
     const admin = await prisma.user.create({
@@ -61,8 +61,7 @@ describe('Feature e — DELETE /api/events/:id', () => {
   });
 
   afterAll(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 

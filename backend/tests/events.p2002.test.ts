@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
 import { signAuthToken } from '../src/utils/jwt';
+import { resetDb } from './helpers/resetDb';
 
 describe('Step C.1 — Deterministic Prisma P2002 unique-constraint handling', () => {
   const prisma = createPrisma();
@@ -14,8 +15,7 @@ describe('Step C.1 — Deterministic Prisma P2002 unique-constraint handling', (
   const futureDate = new Date('2030-11-01T18:00:00.000+05:30');
 
   beforeEach(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
 
     const passwordHash = await bcrypt.hash('Password123!', 10);
     const admin = await prisma.user.create({
@@ -39,8 +39,7 @@ describe('Step C.1 — Deterministic Prisma P2002 unique-constraint handling', (
   });
 
   afterAll(async () => {
-    await prisma.event.deleteMany();
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 

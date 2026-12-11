@@ -5,6 +5,7 @@ import bcrypt from 'bcrypt';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { seedAdmin } from '../prisma/seed';
 import { createPrisma } from '../src/lib/prisma';
+import { resetDb } from './helpers/resetDb';
 
 describe('Feature E — Admin seed script', () => {
   const prisma = createPrisma();
@@ -14,7 +15,7 @@ describe('Feature E — Admin seed script', () => {
   beforeEach(async () => {
     process.env.ADMIN_EMAIL = originalEmail ?? 'test-admin@example.com';
     process.env.ADMIN_PASSWORD = originalPassword ?? 'TestAdminPassword123!';
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
   });
 
   afterEach(() => {
@@ -32,7 +33,7 @@ describe('Feature E — Admin seed script', () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 

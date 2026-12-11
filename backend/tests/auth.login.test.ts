@@ -4,13 +4,14 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
 import { verifyAuthToken } from '../src/utils/jwt';
+import { resetDb } from './helpers/resetDb';
 
 describe('Feature B — POST /api/auth/login', () => {
   const prisma = createPrisma();
   const app = createApp(prisma);
 
   beforeEach(async () => {
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     const passwordHash = await bcrypt.hash('ValidPass123!', 10);
     await prisma.user.create({
       data: {
@@ -23,7 +24,7 @@ describe('Feature B — POST /api/auth/login', () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 

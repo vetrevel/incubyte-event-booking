@@ -3,17 +3,18 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createPrisma } from '../src/lib/prisma';
+import { resetDb } from './helpers/resetDb';
 
 describe('Feature A — POST /api/auth/register', () => {
   const prisma = createPrisma();
   const app = createApp();
 
   beforeEach(async () => {
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany();
+    await resetDb(prisma);
     await prisma.$disconnect();
   });
 
