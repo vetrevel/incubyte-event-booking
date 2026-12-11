@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import bcrypt from 'bcrypt';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { seedAdmin } from '../prisma/seed';
@@ -95,5 +98,77 @@ describe('Feature E — Admin seed script', () => {
 
     expect(caughtError).toBeInstanceOf(Error);
     expect((caughtError as Error).message).toMatch(/ADMIN_PASSWORD/);
+  });
+
+  it('promotes an existing USER with ADMIN_EMAIL to ADMIN without resetting its password', async () => {
+    const originalUserPassword = 'OriginalUserPass123!';
+    const originalHash = await bcrypt.hash(originalUserPassword, 10);
+
+    await prisma.user.create({
+      data: {
+        name: 'Regular User',
+        email: 'promote-me@example.com',
+        passwordHash: originalHash,
+        role: 'USER',
+      },
+    });
+
+    process.env.ADMIN_EMAIL = '  Promote-Me@Example.com ';
+    process.env.ADMIN_PASSWORD = 'DifferentSeedPassword999!';
+
+    await seedAdmin(prisma);
+
+    const users = await prisma.user.findMany({
+      where: { email: 'promote-me@example.com' },
+    });
+    expect(users).toHaveLength(1);
+    expect(users[0].role).toBe('ADMIN');
+    await expect(
+      bcrypt.compare(originalUserPassword, users[0].passwordHash),
+    ).resolves.toBe(true);
+    await expect(
+      bcrypt.compare('DifferentSeedPassword999!', users[0].passwordHash),
+    ).resolves.toBe(false);
+  });
+
+  it('runs the admin seed via npm run seed and configures prisma.seed in package.json', async () => {
+    const backendDir = path.resolve(__dirname, '..');
+    const command = process.platform === 'win32' ? 'cmd.exe' : 'npm';
+    const args =
+      process.platform === 'win32'
+        ? ['/d', '/s', '/c', 'npm.cmd', 'run', 'seed']
+        : ['run', 'seed'];
+
+    execFileSync(command, args, {
+      cwd: backendDir,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        DATABASE_URL: 'file:./test.db',
+        ADMIN_EMAIL: 'npm-seed-admin@example.com',
+        ADMIN_PASSWORD: 'NpmSeedPassword123!',
+      },
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+
+    const pkgJson = JSON.parse(
+      fs.readFileSync(path.join(backendDir, 'package.json'), 'utf8'),
+    ) as {
+      scripts?: Record<string, string>;
+      prisma?: { seed?: string };
+    };
+
+    expect(pkgJson.scripts?.seed).toBe('tsx prisma/seed.ts');
+    expect(pkgJson.prisma?.seed).toBe('tsx prisma/seed.ts');
+
+    const seeded = await prisma.user.findUnique({
+      where: { email: 'npm-seed-admin@example.com' },
+    });
+    expect(seeded).not.toBeNull();
+    expect(seeded!.role).toBe('ADMIN');
+    await expect(
+      bcrypt.compare('NpmSeedPassword123!', seeded!.passwordHash),
+    ).resolves.toBe(true);
   });
 });
