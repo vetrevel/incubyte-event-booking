@@ -111,12 +111,6 @@ export class EventService {
       dateTime: dateTimeFilter,
     };
 
-    if (filters.name !== undefined) {
-      where.name = { contains: filters.name };
-    }
-    if (filters.venue !== undefined) {
-      where.venue = { contains: filters.venue };
-    }
     if (filters.category !== undefined) {
       where.category = filters.category;
     }
@@ -124,14 +118,36 @@ export class EventService {
       where.ticketPricePaise = priceFilter;
     }
 
-    const events = await this.prisma.event.findMany({
+    const candidates = await this.prisma.event.findMany({
       where,
       orderBy: {
         dateTime: 'asc',
       },
     });
 
-    return events.map(toEventResponse);
+    // Apply name/venue matching in application code instead of SQLite LIKE so
+    // literal `%`/`_` characters are not treated as SQL wildcards and Unicode
+    // case-insensitive matching works beyond SQLite's ASCII-only LIKE folding.
+    const nameNeedle = filters.name?.toLocaleLowerCase();
+    const venueNeedle = filters.venue?.toLocaleLowerCase();
+
+    const matched = candidates.filter((event) => {
+      if (
+        nameNeedle !== undefined &&
+        !event.name.toLocaleLowerCase().includes(nameNeedle)
+      ) {
+        return false;
+      }
+      if (
+        venueNeedle !== undefined &&
+        !event.venue.toLocaleLowerCase().includes(venueNeedle)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    return matched.map(toEventResponse);
   }
 
   async updateEvent(
