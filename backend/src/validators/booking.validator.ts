@@ -10,7 +10,8 @@ export const createBookingSchema = z.object({
       z
         .number()
         .int('tickets must be a whole number')
-        .min(1, 'tickets must be at least 1'),
+        .min(1, 'tickets must be at least 1')
+        .max(MAX_SQLITE_INT32, `tickets cannot exceed ${MAX_SQLITE_INT32}`),
     ),
 });
 
