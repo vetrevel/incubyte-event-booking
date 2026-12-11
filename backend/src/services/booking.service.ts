@@ -1,4 +1,4 @@
-import { Booking, BookingStatus, PrismaClient } from '@prisma/client';
+import { Booking, BookingStatus, Prisma, PrismaClient } from '@prisma/client';
 import {
   ConflictError,
   ForbiddenError,
@@ -50,6 +50,63 @@ export function toBookingResponse(booking: Booking): BookingResponse {
   return response;
 }
 
+async function classifyBookFailure(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  now: Date,
+): Promise<never> {
+  const event = await tx.event.findUnique({
+    where: { id: eventId },
+    select: { id: true, dateTime: true },
+  });
+
+  if (!event) {
+    throw new NotFoundError('Event not found');
+  }
+  if (event.dateTime <= now) {
+    throw new ConflictError(
+      'Cannot book tickets for an event that has already started',
+      'EVENT_STARTED',
+    );
+  }
+  throw new ConflictError(
+    'Insufficient seats available for this event',
+    'INSUFFICIENT_SEATS',
+  );
+}
+
+async function classifyCancelFailure(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  userId: string,
+): Promise<never> {
+  const existing = await tx.booking.findUnique({
+    where: { id: bookingId },
+    include: {
+      event: {
+        select: { dateTime: true },
+      },
+    },
+  });
+
+  if (!existing) {
+    throw new NotFoundError('Booking not found');
+  }
+  if (existing.userId !== userId) {
+    throw new ForbiddenError('You can only cancel your own bookings');
+  }
+  if (existing.status === BookingStatus.cancelled) {
+    throw new ConflictError(
+      'Booking is already cancelled',
+      'BOOKING_ALREADY_CANCELLED',
+    );
+  }
+  throw new ConflictError(
+    'Cannot cancel a booking after the event has started',
+    'EVENT_STARTED',
+  );
+}
+
 export class BookingService {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -73,23 +130,7 @@ export class BookingService {
       });
 
       if (updated.count === 0) {
-        const event = await tx.event.findUnique({
-          where: { id: eventId },
-          select: { id: true, dateTime: true },
-        });
-        if (!event) {
-          throw new NotFoundError('Event not found');
-        }
-        if (event.dateTime <= now) {
-          throw new ConflictError(
-            'Cannot book tickets for an event that has already started',
-            'EVENT_STARTED',
-          );
-        }
-        throw new ConflictError(
-          'Insufficient seats available for this event',
-          'INSUFFICIENT_SEATS',
-        );
+        return classifyBookFailure(tx, eventId, now);
       }
 
       const event = await tx.event.findUniqueOrThrow({
@@ -176,31 +217,7 @@ export class BookingService {
       });
 
       if (updated.count === 0) {
-        const existing = await tx.booking.findUnique({
-          where: { id: bookingId },
-          include: {
-            event: {
-              select: { dateTime: true },
-            },
-          },
-        });
-
-        if (!existing) {
-          throw new NotFoundError('Booking not found');
-        }
-        if (existing.userId !== userId) {
-          throw new ForbiddenError('You can only cancel your own bookings');
-        }
-        if (existing.status === BookingStatus.cancelled) {
-          throw new ConflictError(
-            'Booking is already cancelled',
-            'BOOKING_ALREADY_CANCELLED',
-          );
-        }
-        throw new ConflictError(
-          'Cannot cancel a booking after the event has started',
-          'EVENT_STARTED',
-        );
+        return classifyCancelFailure(tx, bookingId, userId);
       }
 
       const booking = await tx.booking.findUniqueOrThrow({

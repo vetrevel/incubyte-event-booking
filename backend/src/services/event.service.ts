@@ -36,6 +36,24 @@ export function toEventResponse(event: Event): EventResponse {
   };
 }
 
+const EVENT_CODE_CONFLICT_MESSAGE =
+  'An event with this eventCode already exists';
+const EVENT_HAS_BOOKINGS_MESSAGE =
+  'Cannot delete an event with existing booking history';
+
+function isPrismaErrorCode(error: unknown, code: string): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
+  );
+}
+
+function isForeignKeyViolation(error: unknown): boolean {
+  return (
+    isPrismaErrorCode(error, 'P2003') ||
+    (error instanceof Error && /foreign key constraint/i.test(error.message))
+  );
+}
+
 export class EventService {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -46,7 +64,7 @@ export class EventService {
       where: { eventCode: normalizedCode },
     });
     if (existing) {
-      throw new ConflictError('An event with this eventCode already exists');
+      throw new ConflictError(EVENT_CODE_CONFLICT_MESSAGE);
     }
 
     try {
@@ -64,11 +82,8 @@ export class EventService {
 
       return toEventResponse(created);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictError('An event with this eventCode already exists');
+      if (isPrismaErrorCode(error, 'P2002')) {
+        throw new ConflictError(EVENT_CODE_CONFLICT_MESSAGE);
       }
       throw error;
     }
@@ -166,7 +181,7 @@ export class EventService {
         where: { eventCode: normalizedCode },
       });
       if (codeOwner && codeOwner.id !== existing.id) {
-        throw new ConflictError('An event with this eventCode already exists');
+        throw new ConflictError(EVENT_CODE_CONFLICT_MESSAGE);
       }
     }
 
@@ -198,13 +213,11 @@ export class EventService {
 
       return toEventResponse(updated);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2002') {
-          throw new ConflictError('An event with this eventCode already exists');
-        }
-        if (error.code === 'P2025') {
-          throw new NotFoundError('Event not found');
-        }
+      if (isPrismaErrorCode(error, 'P2002')) {
+        throw new ConflictError(EVENT_CODE_CONFLICT_MESSAGE);
+      }
+      if (isPrismaErrorCode(error, 'P2025')) {
+        throw new NotFoundError('Event not found');
       }
       throw error;
     }
@@ -221,10 +234,7 @@ export class EventService {
 
       return toEventResponse(updated);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
+      if (isPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundError('Event not found');
       }
       throw error;
@@ -242,34 +252,17 @@ export class EventService {
       select: { id: true },
     });
     if (existingBooking) {
-      throw new ConflictError(
-        'Cannot delete an event with existing booking history',
-        'EVENT_HAS_BOOKINGS',
-      );
+      throw new ConflictError(EVENT_HAS_BOOKINGS_MESSAGE, 'EVENT_HAS_BOOKINGS');
     }
 
     try {
       await this.prisma.event.delete({ where: { id } });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2025') {
-          throw new NotFoundError('Event not found');
-        }
-        if (error.code === 'P2003') {
-          throw new ConflictError(
-            'Cannot delete an event with existing booking history',
-            'EVENT_HAS_BOOKINGS',
-          );
-        }
+      if (isPrismaErrorCode(error, 'P2025')) {
+        throw new NotFoundError('Event not found');
       }
-      if (
-        error instanceof Error &&
-        /foreign key constraint/i.test(error.message)
-      ) {
-        throw new ConflictError(
-          'Cannot delete an event with existing booking history',
-          'EVENT_HAS_BOOKINGS',
-        );
+      if (isForeignKeyViolation(error)) {
+        throw new ConflictError(EVENT_HAS_BOOKINGS_MESSAGE, 'EVENT_HAS_BOOKINGS');
       }
       throw error;
     }
