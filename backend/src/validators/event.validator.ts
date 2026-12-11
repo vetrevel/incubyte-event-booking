@@ -70,16 +70,34 @@ export const updateEventSchema = z
       .optional(),
     dateTime: futureIsoDateTimeSchema.optional(),
     ticketPrice: ticketPriceSchema.optional(),
-    seatsAvailable: z
-      .number()
-      .int('seatsAvailable must be a whole number')
-      .min(0, 'seatsAvailable must be at least 0')
-      .optional(),
+    seatsAvailable: z.unknown().optional(),
   })
-  .refine(
-    (data) => Object.values(data).some((value) => value !== undefined),
-    'At least one field must be provided for update',
-  );
+  .superRefine((data, ctx) => {
+    if (data.seatsAvailable !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['seatsAvailable'],
+        message:
+          'seatsAvailable cannot be modified via PUT; use POST /api/events/:id/add-seats instead',
+      });
+      return;
+    }
+
+    const hasUpdatableField =
+      data.eventCode !== undefined ||
+      data.name !== undefined ||
+      data.venue !== undefined ||
+      data.category !== undefined ||
+      data.dateTime !== undefined ||
+      data.ticketPrice !== undefined;
+
+    if (!hasUpdatableField) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'At least one field must be provided for update',
+      });
+    }
+  });
 
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 

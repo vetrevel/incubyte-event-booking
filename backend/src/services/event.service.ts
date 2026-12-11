@@ -189,9 +189,6 @@ export class EventService {
     if (input.ticketPrice !== undefined) {
       data.ticketPricePaise = rupeesToPaise(input.ticketPrice);
     }
-    if (input.seatsAvailable !== undefined) {
-      data.seatsAvailable = input.seatsAvailable;
-    }
 
     try {
       const updated = await this.prisma.event.update({
