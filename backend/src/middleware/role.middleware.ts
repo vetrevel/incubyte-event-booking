@@ -1,14 +1,21 @@
+import { Role } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
+import { ForbiddenError, UnauthorizedError } from '../lib/errors';
 
 export function requireAdmin(
-  _req: Request,
-  res: Response,
-  _next: NextFunction,
+  req: Request,
+  _res: Response,
+  next: NextFunction,
 ): void {
-  res.status(501).json({
-    error: {
-      code: 'NOT_IMPLEMENTED',
-      message: 'Admin authorization middleware not implemented',
-    },
-  });
+  if (!req.user) {
+    next(new UnauthorizedError('Authentication required'));
+    return;
+  }
+
+  if (req.user.role !== Role.ADMIN) {
+    next(new ForbiddenError('Admin access required'));
+    return;
+  }
+
+  next();
 }
