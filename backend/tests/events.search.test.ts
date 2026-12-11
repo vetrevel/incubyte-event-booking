@@ -236,3 +236,141 @@ describe('Feature c — GET /api/events/search', () => {
     expect(invalidDateNoTz.status).toBe(400);
   });
 });
+
+describe('Step C.1 — Search literal wildcard and Unicode matching', () => {
+  const prisma = createPrisma();
+  const app = createApp(prisma);
+  let userToken = '';
+
+  beforeEach(async () => {
+    await prisma.event.deleteMany();
+    await prisma.user.deleteMany();
+
+    const passwordHash = await bcrypt.hash('Password123!', 10);
+    const user = await prisma.user.create({
+      data: {
+        name: 'Wildcard Search User',
+        email: 'wildcard-user@example.com',
+        passwordHash,
+        role: 'USER',
+      },
+    });
+    userToken = signAuthToken({ id: user.id, email: user.email, role: 'USER' });
+
+    await prisma.event.createMany({
+      data: [
+        {
+          eventCode: 'PCT-01',
+          name: '50% Off Night',
+          venue: 'Main Hall',
+          category: 'concert',
+          dateTime: new Date('2030-09-01T19:00:00.000+05:30'),
+          ticketPricePaise: 50000,
+          seatsAvailable: 50,
+        },
+        {
+          eventCode: 'UND-01',
+          name: 'Show_Case',
+          venue: 'Studio One',
+          category: 'theatre',
+          dateTime: new Date('2030-09-02T19:00:00.000+05:30'),
+          ticketPricePaise: 50000,
+          seatsAvailable: 50,
+        },
+        {
+          eventCode: 'CAFE-01',
+          name: 'CAFÉ Night',
+          venue: 'Bistro Lounge',
+          category: 'concert',
+          dateTime: new Date('2030-09-03T19:00:00.000+05:30'),
+          ticketPricePaise: 50000,
+          seatsAvailable: 50,
+        },
+        {
+          eventCode: 'DECOY-PCT-VENUE',
+          name: '100 Percent Gala',
+          venue: '50% Club',
+          category: 'concert',
+          dateTime: new Date('2030-09-04T19:00:00.000+05:30'),
+          ticketPricePaise: 50000,
+          seatsAvailable: 50,
+        },
+        {
+          eventCode: 'DECOY-UND-VENUE',
+          name: 'Show Case',
+          venue: 'Show_Room',
+          category: 'theatre',
+          dateTime: new Date('2030-09-05T19:00:00.000+05:30'),
+          ticketPricePaise: 50000,
+          seatsAvailable: 50,
+        },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.event.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.$disconnect();
+  });
+
+  it('treats % as a literal character in name and venue searches', async () => {
+    const byName = await request(app)
+      .get('/api/events/search')
+      .query({ name: '%' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(byName.status).toBe(200);
+    expect(byName.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'PCT-01',
+    ]);
+
+    const byVenue = await request(app)
+      .get('/api/events/search')
+      .query({ venue: '%' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(byVenue.status).toBe(200);
+    expect(byVenue.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'DECOY-PCT-VENUE',
+    ]);
+  });
+
+  it('treats _ as a literal character in name and venue searches', async () => {
+    const byName = await request(app)
+      .get('/api/events/search')
+      .query({ name: '_' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(byName.status).toBe(200);
+    expect(byName.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'UND-01',
+    ]);
+
+    const byVenue = await request(app)
+      .get('/api/events/search')
+      .query({ venue: '_' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(byVenue.status).toBe(200);
+    expect(byVenue.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'DECOY-UND-VENUE',
+    ]);
+  });
+
+  it('matches Unicode café and CAFÉ case-insensitively against CAFÉ Night', async () => {
+    const lowerRes = await request(app)
+      .get('/api/events/search')
+      .query({ name: 'café' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(lowerRes.status).toBe(200);
+    expect(lowerRes.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'CAFE-01',
+    ]);
+
+    const upperRes = await request(app)
+      .get('/api/events/search')
+      .query({ name: 'CAFÉ' })
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(upperRes.status).toBe(200);
+    expect(upperRes.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+      'CAFE-01',
+    ]);
+  });
+});
