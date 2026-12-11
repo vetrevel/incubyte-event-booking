@@ -80,11 +80,11 @@ npm.cmd test
 - `GET /api/events` *(Authenticated)* — List all upcoming events (`dateTime > now`), ordered by `dateTime` ascending. Returns `200` with `{ events }`, `401` if unauthenticated.
 - `GET /api/events/search` *(Authenticated)* — Search upcoming events by `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact, case-insensitive), `startDate`/`endDate` (ISO timestamp with timezone or `YYYY-MM-DD` in `Asia/Kolkata` `00:00:00.000`–`23:59:59.999`), and `minPrice`/`maxPrice` (rupees, inclusive). Filters combine with `AND`. Returns `200` with `{ events }`, `400` on invalid filters, `401` if unauthenticated.
 - `PUT /api/events/:id` *(Admin only)* — Partial update of an event (at least one field required). `seatsAvailable` cannot be modified via `PUT` (returns `400` `VALIDATION_ERROR`; use `POST /api/events/:id/add-seats` instead). Returns `200` with `{ event }`, `400` on validation error, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` on duplicate `eventCode`.
-- `POST /api/events/:id/add-seats` *(Admin only)* — Atomically add seats (`{ seats }` safe integer from `1` to `1,000,000`). Admins may add seats even after an event has started. Returns `200` with `{ event }`, `400` (`VALIDATION_ERROR`) on invalid input, `401` if unauthenticated, `403` for non-admin, `404` if unknown.
+- `POST /api/events/:id/add-seats` *(Admin only)* — Atomically add seats (`{ seats }` safe integer from `1` to `1,000,000`). Admins may add seats even after an event has started. Returns `200` with `{ event }`, `400` (`VALIDATION_ERROR`) on invalid input, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` (`SEATS_LIMIT_EXCEEDED`) if the total exceeds `2,147,483,647`.
 - `DELETE /api/events/:id` *(Admin only)* — Delete an event that has no booking history. Returns `204` on success, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` (`EVENT_HAS_BOOKINGS`) if any confirmed or cancelled booking exists.
 
 ### Bookings (Protected — requires `Authorization: Bearer <token>`)
-- `POST /api/events/:id/book` *(Authenticated)* — Atomically book tickets (`{ tickets }` positive integer) for an upcoming event, locking in the current ticket price snapshot. Returns `201` with `{ booking }`, `400` (`VALIDATION_ERROR` or `BOOKING_TOTAL_TOO_LARGE`), `401` if unauthenticated, `404` if unknown event, `409` (`EVENT_STARTED` or `INSUFFICIENT_SEATS`).
+- `POST /api/events/:id/book` *(Authenticated)* — Atomically book tickets (`{ tickets }` safe integer from `1` to `2,147,483,647`) for an upcoming event, locking in the current ticket price snapshot. Returns `201` with `{ booking }`, `400` (`VALIDATION_ERROR` or `BOOKING_TOTAL_TOO_LARGE`), `401` if unauthenticated, `404` if unknown event, `409` (`EVENT_STARTED` or `INSUFFICIENT_SEATS`).
 - `GET /api/bookings/me` *(Authenticated)* — List the authenticated user's bookings (with event summary and `canCancel`), ordered by `bookedAt` descending. Returns `200` with `{ bookings }`, `401` if unauthenticated.
 - `POST /api/bookings/:id/cancel` *(Authenticated owner)* — Atomically cancel a confirmed booking before the event starts and restore seats to the event. Returns `200` with `{ booking }`, `400` (`VALIDATION_ERROR`) on invalid ID, `401` if unauthenticated, `403` (`FORBIDDEN`) if not the booking owner, `404` if unknown booking, `409` (`BOOKING_ALREADY_CANCELLED` or `EVENT_STARTED`).
 
@@ -103,8 +103,12 @@ All API errors return `{ "error": { "code": "...", "message": "..." } }`:
 | `EVENT_HAS_BOOKINGS` | `409` | Cannot delete an event that has booking history |
 | `EVENT_STARTED` | `409` | Cannot book or cancel for an event that has already started |
 | `INSUFFICIENT_SEATS` | `409` | Not enough seats available for the requested ticket count |
+| `SEATS_LIMIT_EXCEEDED` | `409` | Adding seats would exceed signed 32-bit integer capacity (`2,147,483,647`) |
 | `BOOKING_ALREADY_CANCELLED` | `409` | Booking has already been cancelled |
 | `INTERNAL_SERVER_ERROR` | `500` | Unexpected server error |
+
+### Concurrency notes
+The booking and cancellation operations use atomic conditional updates inside interactive Prisma transactions (reading price/booking state and mutating seats within the same transaction). The concurrency tests execute simultaneous HTTP requests through a single Node.js process and a single Prisma client instance, where `@prisma/adapter-better-sqlite3` serializes transactions with an in-process mutex over a synchronous `better-sqlite3` connection; multi-process write contention is not tested.
 
 ## Screenshots
 
