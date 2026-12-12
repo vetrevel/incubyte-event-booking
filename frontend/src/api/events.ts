@@ -1,8 +1,11 @@
 import { apiRequest } from './client';
 import type {
   BookEventResponse,
+  CreateEventRequest,
+  EventResponse,
   EventsResponse,
   SearchEventsFilters,
+  UpdateEventRequest,
 } from './types';
 
 export function listEvents(): Promise<EventsResponse> {
@@ -48,5 +51,40 @@ export function bookEvent(
   return apiRequest<BookEventResponse>(`/api/events/${eventId}/book`, {
     method: 'POST',
     body: { tickets },
+  });
+}
+
+export function createEvent(
+  payload: CreateEventRequest,
+): Promise<EventResponse> {
+  return apiRequest<EventResponse>('/api/events', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function updateEvent(
+  eventId: string,
+  payload: UpdateEventRequest,
+): Promise<EventResponse> {
+  return apiRequest<EventResponse>(`/api/events/${eventId}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export function deleteEvent(eventId: string): Promise<void> {
+  return apiRequest<void>(`/api/events/${eventId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addSeats(
+  eventId: string,
+  seats: number,
+): Promise<EventResponse> {
+  return apiRequest<EventResponse>(`/api/events/${eventId}/add-seats`, {
+    method: 'POST',
+    body: { seats },
   });
 }

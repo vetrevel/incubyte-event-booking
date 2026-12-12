@@ -41,6 +41,33 @@ export interface EventsResponse {
   events: EventItem[];
 }
 
+export interface EventResponse {
+  event: EventItem;
+}
+
+export interface CreateEventRequest {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+}
+
+export interface UpdateEventRequest {
+  eventCode?: string;
+  name?: string;
+  venue?: string;
+  category?: string;
+  dateTime?: string;
+  ticketPrice?: number;
+}
+
+export interface AddSeatsRequest {
+  seats: number;
+}
+
 export interface SearchEventsFilters {
   name?: string;
   venue?: string;
@@ -64,7 +91,28 @@ export interface BookingItem {
   cancelledAt?: string;
 }
 
+export interface BookingEventSummary {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: string;
+}
+
+export interface MyBookingItem extends BookingItem {
+  event: BookingEventSummary;
+  canCancel: boolean;
+}
+
+export interface MyBookingsResponse {
+  bookings: MyBookingItem[];
+}
+
 export interface BookEventResponse {
+  booking: BookingItem;
+}
+
+export interface CancelBookingResponse {
   booking: BookingItem;
 }
 
