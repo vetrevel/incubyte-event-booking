@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { bookEvent } from '../api/events';
 import type { BookingItem, EventItem } from '../api/types';
@@ -24,6 +24,7 @@ export function BookingModal({
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(
     null,
   );
+  const submitLockRef = useRef(false);
 
   const validQuantity = parseBookingQuantity(ticketsText, event.seatsAvailable);
 
@@ -34,7 +35,7 @@ export function BookingModal({
 
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    if (isSubmitting) {
+    if (submitLockRef.current || isSubmitting) {
       return;
     }
 
@@ -48,6 +49,7 @@ export function BookingModal({
       return;
     }
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const response = await bookEvent(event.id, validQuantity);
@@ -61,6 +63,7 @@ export function BookingModal({
       }
       onBookingComplete();
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   }
