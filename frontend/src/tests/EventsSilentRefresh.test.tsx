@@ -88,9 +88,11 @@ describe('E1.F5 — Silent post-booking refresh', () => {
 
     // While silent refresh is still pending, skeleton must NOT appear and original card DOM stays mounted.
     expect(screen.queryByLabelText(/loading events/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Silent Refresh Concert').closest('article')).toBe(
-      initialCard,
-    );
+    expect(
+      screen
+        .getByRole('heading', { name: 'Silent Refresh Concert' })
+        .closest('article'),
+    ).toBe(initialCard);
 
     resolveRefresh(
       new Response(JSON.stringify({ events: [makeEvent(3)] }), { status: 200 }),

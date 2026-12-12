@@ -16,35 +16,45 @@ export function EventsPage() {
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const requestIdRef = useRef(0);
 
-  const loadEvents = useCallback(async (filters?: SearchEventsFilters) => {
-    const requestId = ++requestIdRef.current;
-    setIsLoading(true);
-    setErrorMessage(null);
+  const loadEvents = useCallback(
+    async (filters?: SearchEventsFilters, options?: { silent?: boolean }) => {
+      const requestId = ++requestIdRef.current;
+      const silent = options?.silent ?? false;
 
-    try {
-      const response = filters
-        ? await searchEvents(filters)
-        : await listEvents();
+      if (!silent) {
+        setIsLoading(true);
+        setErrorMessage(null);
+      }
 
-      if (requestId !== requestIdRef.current) {
-        return;
+      try {
+        const response = filters
+          ? await searchEvents(filters)
+          : await listEvents();
+
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+        setErrorMessage(null);
+        setEvents(response.events);
+      } catch (error) {
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+        if (!silent) {
+          if (error instanceof ApiError) {
+            setErrorMessage(error.message);
+          } else {
+            setErrorMessage('Unable to load events. Please try again.');
+          }
+        }
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setIsLoading(false);
+        }
       }
-      setEvents(response.events);
-    } catch (error) {
-      if (requestId !== requestIdRef.current) {
-        return;
-      }
-      if (error instanceof ApiError) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage('Unable to load events. Please try again.');
-      }
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     void loadEvents();
@@ -132,7 +142,9 @@ export function EventsPage() {
         <BookingModal
           event={selectedEvent}
           onClose={() => setSelectedEvent(null)}
-          onBookingComplete={() => void loadEvents(activeFilters)}
+          onBookingComplete={() =>
+            void loadEvents(activeFilters, { silent: true })
+          }
         />
       ) : null}
     </section>
