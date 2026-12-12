@@ -24,6 +24,7 @@ interface FormFieldErrors {
 }
 
 const MAX_INT_32 = 2147483647;
+const MAX_TICKET_PRICE = 21474836.47;
 
 export function EventFormModal({
   mode,
@@ -118,6 +119,8 @@ export function EventFormModal({
       if (!Number.isFinite(numericPrice) || numericPrice < 0) {
         errors.ticketPrice =
           'Ticket price must be 0 or more with at most 2 decimal places.';
+      } else if (numericPrice > MAX_TICKET_PRICE) {
+        errors.ticketPrice = 'Ticket price must not exceed 21474836.47.';
       } else {
         parsedPrice = numericPrice;
       }
