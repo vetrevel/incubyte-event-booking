@@ -449,6 +449,7 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
     const createdEvent = makeEvent({
       id: 'evt-2',
       eventCode: 'FR-01',
+      name: 'Music Fest',
       category: 'music',
     });
     const updatedEvent = makeEvent({

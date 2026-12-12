@@ -75,14 +75,14 @@ export function EventFormModal({
     }
 
     const errors: FormFieldErrors = {};
-    const trimmedCode = eventCode.trim();
+    const normalizedCode = eventCode.trim().toUpperCase();
     const trimmedName = name.trim();
     const trimmedVenue = venue.trim();
-    const trimmedCategory = category.trim();
+    const normalizedCategory = category.trim().toLowerCase();
     const trimmedPrice = ticketPrice.trim();
     const trimmedSeats = seatsAvailable.trim();
 
-    if (!trimmedCode) {
+    if (!normalizedCode) {
       errors.eventCode = 'Event code is required.';
     }
     if (!trimmedName) {
@@ -91,7 +91,7 @@ export function EventFormModal({
     if (!trimmedVenue) {
       errors.venue = 'Venue is required.';
     }
-    if (!trimmedCategory) {
+    if (!normalizedCategory) {
       errors.category = 'Category is required.';
     }
 
@@ -159,8 +159,8 @@ export function EventFormModal({
     let editPayload: UpdateEventRequest | null = null;
     if (isEdit) {
       editPayload = {};
-      if (trimmedCode !== event.eventCode) {
-        editPayload.eventCode = trimmedCode;
+      if (normalizedCode !== event.eventCode.trim().toUpperCase()) {
+        editPayload.eventCode = normalizedCode;
       }
       if (trimmedName !== event.name) {
         editPayload.name = trimmedName;
@@ -168,8 +168,8 @@ export function EventFormModal({
       if (trimmedVenue !== event.venue) {
         editPayload.venue = trimmedVenue;
       }
-      if (trimmedCategory !== event.category) {
-        editPayload.category = trimmedCategory;
+      if (normalizedCategory !== event.category.trim().toLowerCase()) {
+        editPayload.category = normalizedCategory;
       }
       if (
         dateTime !== initialDateTimeLocal &&
@@ -200,10 +200,10 @@ export function EventFormModal({
         await updateEvent(event.id, editPayload);
       } else if (parsedSeats !== null) {
         await createEvent({
-          eventCode: trimmedCode,
+          eventCode: normalizedCode,
           name: trimmedName,
           venue: trimmedVenue,
-          category: trimmedCategory,
+          category: normalizedCategory,
           dateTime: parsedIso,
           ticketPrice: parsedPrice,
           seatsAvailable: parsedSeats,
