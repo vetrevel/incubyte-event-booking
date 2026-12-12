@@ -1,115 +1,100 @@
 # Event Ticket Booking System
 
-Full-stack **Event Ticket Booking System** built with **Test-Driven Development (TDD)** for the Incubyte TDD Kata.
+Full-stack **Event Ticket Booking System** built using strict **Test-Driven Development (TDD)** for the Incubyte TDD Kata. Users can register, sign in, browse and search upcoming events, book tickets atomically, and cancel eligible reservations; administrators can create and edit events, add seat capacity, and delete events without booking history.
+
+## Overview & Key Features
+
+- **Authentication & Role-Based Access**: User registration (`USER` role enforced server-side), bcrypt password hashing, JWT bearer tokens, and route/endpoint protection (`USER` vs `ADMIN`).
+- **Event Discovery & Multi-Filter Search**: Upcoming-only listing (`dateTime > now`), combined `AND` search across partial case-insensitive name/venue, exact case-insensitive category, IST (`Asia/Kolkata`) date bounds, and inclusive rupee price ranges.
+- **Transactional Ticket Booking & Cancellation**: Atomic conditional seat decrements and restorations inside Prisma interactive transactions, capturing ticket price snapshots (`unitPricePaise`, `totalPricePaise`) at booking time.
+- **Admin Event Management**: Upcoming event dashboard, IST create/edit modal (blocking `seatsAvailable` edits), atomic seat addition (`add-seats`), and booking-history deletion guard (`409 EVENT_HAS_BOOKINGS`).
+- **Local Demo Seeding**: Idempotent `npm run seed:demo` script populating sample upcoming events, a demo user, and confirmed demo bookings for local walkthroughs (disabled when `NODE_ENV=production`).
 
 ## Tech Stack
 
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS v4, Vitest, React Testing Library
-- **Backend**: Node.js (v22.24.0), Express, TypeScript, Zod, bcrypt, JSON Web Tokens (JWT), Vitest, Supertest
-- **Database**: SQLite (persistent file) with Prisma ORM (`6.19.0`, `engineType = "client"`, `@prisma/adapter-better-sqlite3`, `better-sqlite3`)
+- **Frontend**: React 19, TypeScript, Vite 6, React Router 7, Tailwind CSS v4, Vitest, React Testing Library, `@testing-library/user-event`, `jest-dom`
+- **Backend**: Node.js `v22.24.0`, Express 5, TypeScript, Zod, `bcrypt`, `jsonwebtoken`, Vitest, Supertest
+- **Database**: SQLite (persistent file) with Prisma ORM `6.19.0` (`engineType = "client"`, `@prisma/adapter-better-sqlite3`, `better-sqlite3`)
 
-## Project Structure
+## Architecture & Project Structure
 
 ```text
 .
-├── backend/         # Express REST API, Prisma schema & migrations, Vitest + Supertest suite
-├── frontend/        # React + Vite + Tailwind CSS v4 SPA, Vitest + RTL suite
-├── prompts/         # Raw exported AI conversation history
-└── test-reports/    # Saved test suite reports
+├── backend/         # Express REST API, Prisma schema/migrations, seeds, Vitest + Supertest suite
+│   ├── prisma/      # schema.prisma, migrations/, seed.ts (admin), seedDemo.ts (local demo)
+│   ├── src/
+│   │   ├── config/      # Environment & seed configuration readers
+│   │   ├── controllers/ # HTTP request/response handling
+│   │   ├── lib/         # Prisma adapter factory (prisma.ts), typed errors
+│   │   ├── middleware/  # auth, requireAdmin, central error handler
+│   │   ├── routes/      # Express routers (/api/auth, /api/events, /api/bookings)
+│   │   ├── services/    # Business logic & Prisma transactions
+│   │   ├── utils/       # JWT helpers
+│   │   └── validators/  # Zod request/query schemas & paise conversion
+│   └── tests/       # Integration & unit suites using persistent test.db + resetDb helper
+├── frontend/        # React SPA + Vitest/RTL suite
+│   └── src/
+│       ├── api/         # Fetch client (ApiError, 401 handler) & typed endpoint modules
+│       ├── components/  # Shared accessible Modal, Navbar, RouteGuards, EventCard, modals
+│       ├── context/     # AuthContext with safe localStorage persistence
+│       ├── lib/         # IST formatting (format.ts, dateTime.ts) & form validation
+│       ├── pages/       # EventsPage, MyBookingsPage, AdminEventsPage, LoginPage, RegisterPage
+│       └── tests/       # Vitest + RTL UI, accessibility, timezone, and concurrency-lock suites
+├── docs/screenshots/# Placeholder screenshot directory (.gitkeep)
+├── prompts/         # Preserved AI conversation transcripts
+└── test-reports/    # Saved raw Vitest, typecheck, and build verification reports
 ```
 
-## Architecture Decisions
+## Database Notes
 
-- **Money Storage Rule (Step C+)**: All monetary values (event ticket prices and booking total price snapshots) must be stored as integer minor units (paise), not Prisma `Decimal`, because SQLite does not provide an exact decimal storage type suitable for relying on decimal arithmetic for money.
-- **Persistent SQLite Path Resolution**: Both Prisma CLI and runtime `createPrisma()` resolve relative `file:` database URLs against `backend/prisma/`. Automated tests load `backend/.env.test` (`DATABASE_URL="file:./test.db"`) and run `prisma migrate deploy` in Vitest `globalSetup` so `dev.db` is never touched during test runs.
+- **Persistent SQLite Files**: Both Prisma CLI and runtime `createPrisma()` (`backend/src/lib/prisma.ts`) strip `file:` URLs (and query parameters) and resolve relative paths against `backend/prisma/`, preventing dependency on `process.cwd()`. Development uses `backend/prisma/dev.db` (`backend/.env`); tests load `backend/.env.test` (`file:./test.db`) and reject `:memory:`.
+- **Money Storage in Integer Paise**: All monetary fields (`ticketPricePaise`, `unitPricePaise`, `totalPricePaise`) are stored as signed 32-bit integers (paise) rather than floats or Prisma `Decimal` (unsupported natively by SQLite). Rupee values are converted at the API boundary via `Math.round(rupees * 100)` and `paise / 100`.
+- **Migrations & Foreign Keys**: Schema evolution uses versioned Prisma SQL migrations (`npx.cmd prisma migrate deploy`, never `db push`). `Booking -> User` and `Booking -> Event` enforce `onDelete: Restrict` at the SQLite foreign-key layer.
 
-## Local Setup & Run Instructions
+## Business Rules & Enforcement
 
-### Prerequisites
+| Rule | Where Enforced |
+|---|---|
+| Public registration always assigns `USER` role; email normalized (`trim().toLowerCase()`) | Backend: `auth.validator.ts`, `auth.service.ts`; Frontend: `RegisterPage.tsx` (no role input) |
+| Passwords hashed with `bcrypt`; password hashes stripped from responses | Backend: `auth.service.ts` |
+| Protected routes require JWT; admin routes verify `role === 'ADMIN'` (`403` otherwise) | Backend: `auth.middleware.ts`, `admin.middleware.ts`; Frontend: `RouteGuards.tsx` |
+| Event `eventCode` normalized to uppercase, `category` to lowercase; `dateTime` must include timezone and be in the future | Backend: `event.validator.ts`, `event.service.ts`; Frontend: `EventFormModal.tsx` |
+| Ticket price `0..21474836.47` rupees (max 2 decimal places) | Backend: `event.validator.ts`; Frontend: `EventFormModal.tsx` |
+| `PUT /api/events/:id` rejects `seatsAvailable` updates (`400`, directs to `add-seats`) | Backend: `event.validator.ts`; Frontend: `EventFormModal.tsx` omits seats in edit mode |
+| `POST /api/events/:id/add-seats` atomically increments `1..1,000,000` seats guarding 32-bit capacity (`409 SEATS_LIMIT_EXCEEDED`) | Backend: `event.service.ts`, `event.validator.ts`; Frontend: `AddSeatsModal.tsx` |
+| `DELETE /api/events/:id` blocked (`409 EVENT_HAS_BOOKINGS`) if any booking history exists | Backend: `event.service.ts`; Frontend: `DeleteEventModal.tsx` |
+| Booking decrements seats conditionally inside `$transaction`, rejects overflow (`BOOKING_TOTAL_TOO_LARGE`), and stores price snapshot | Backend: `booking.service.ts`, `booking.validator.ts`; Frontend: `BookingModal.tsx` |
+| Only the booking owner can cancel before `dateTime` (`dateTime > now`), atomically restoring seats | Backend: `booking.service.ts`; Frontend: `CancelBookingModal.tsx`, `MyBookingsPage.tsx` |
+| Accessible dialogs, synchronous `useRef` submit locks, and silent list refreshes without skeleton flashes | Frontend: `Modal.tsx`, all modal components, `EventsPage.tsx`, `MyBookingsPage.tsx`, `AdminEventsPage.tsx` |
 
-- Node.js `22.24.0` (`>=22 <23`, see `backend/.nvmrc`)
-- npm
+## API Endpoints & Error Codes
 
-### 1. Backend Setup
+| Method & Path | Access | Success | Key Error Codes |
+|---|---|---|---|
+| `GET /api/health` | Public | `200` `{ status: "ok" }` | — |
+| `POST /api/auth/register` | Public | `201` `{ token, user }` | `400 VALIDATION_ERROR`, `409 CONFLICT` |
+| `POST /api/auth/login` | Public | `200` `{ token, user }` | `400 VALIDATION_ERROR`, `401 UNAUTHORIZED` |
+| `GET /api/events` | Authenticated | `200` `{ events }` (upcoming, asc) | `401 UNAUTHORIZED` |
+| `GET /api/events/search` | Authenticated | `200` `{ events }` (`AND` filters, upcoming) | `400 VALIDATION_ERROR`, `401 UNAUTHORIZED` |
+| `POST /api/events` | Admin | `201` `{ event }` | `400 VALIDATION_ERROR`, `401`, `403`, `409 CONFLICT` |
+| `PUT /api/events/:id` | Admin | `200` `{ event }` (partial) | `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 CONFLICT` |
+| `POST /api/events/:id/add-seats` | Admin | `200` `{ event }` | `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 SEATS_LIMIT_EXCEEDED` |
+| `DELETE /api/events/:id` | Admin | `204` No Content | `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 EVENT_HAS_BOOKINGS` |
+| `POST /api/events/:id/book` | Authenticated | `201` `{ booking }` | `400 VALIDATION_ERROR`/`BOOKING_TOTAL_TOO_LARGE`, `401`, `404`, `409 EVENT_STARTED`/`INSUFFICIENT_SEATS` |
+| `GET /api/bookings/me` | Authenticated | `200` `{ bookings }` (with `canCancel`) | `401 UNAUTHORIZED` |
+| `POST /api/bookings/:id/cancel` | Owner | `200` `{ booking }` | `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 BOOKING_ALREADY_CANCELLED`/`EVENT_STARTED` |
 
-```powershell
-cd backend
-copy .env.example .env
-# Update JWT_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD in .env
-npm.cmd install
-npx.cmd prisma generate
-npx.cmd prisma migrate deploy
-npm.cmd run seed   # or `npm run seed` (idempotent; promotes existing USER matching ADMIN_EMAIL without resetting password)
-npm.cmd run dev
-```
-
-To run backend typecheck and tests:
-
-```powershell
-cd backend
-npm.cmd run typecheck
-npm.cmd test
-```
-
-### 2. Frontend Setup
-
-The backend runs on port `4000`. In development, Vite proxies `/api` requests to `http://localhost:4000` (configured in `frontend/vite.config.ts`), so the frontend uses relative `/api/...` URLs. For deployed environments, configure `VITE_API_URL` (see `frontend/.env.example`, empty by default).
-
-```powershell
-cd frontend
-copy .env.example .env
-npm.cmd install
-npm.cmd run dev
-```
-
-Implemented frontend capabilities:
-- **Authentication & Routing**: Register, Login, AuthContext persistence, protected routes (`/`, `/bookings`), and admin route guard (`/admin`).
-- **Events & Booking**: Upcoming event listing, multi-filter search with validation and stale-response cancellation, IST (`Asia/Kolkata`) dates, INR currency formatting, and an accessible ticket booking modal.
-- **My Bookings (`/bookings`)**: View user reservations (status, price snapshot, IST booking/event timestamps) and cancel eligible bookings through a confirmation dialog using the shared accessible `Modal`.
-- **Admin Event Management (`/admin`)**: View upcoming events, create and edit events (`EventFormModal` converting `datetime-local` values using explicit `Asia/Kolkata` `+05:30` offsets without modifying seats during edit), add seat capacity (`AddSeatsModal`), and delete events (`DeleteEventModal`, surfacing `409 EVENT_HAS_BOOKINGS` clearly). All mutation dialogs use synchronous submit locks and silent list refreshes.
-
-To run frontend tests and typecheck/production build:
-
-```powershell
-cd frontend
-npm.cmd test
-npm.cmd run build
-```
-
-## API Endpoints
-
-### Health
-- `GET /api/health` — Returns `{ status: "ok" }`.
-
-### Authentication
-- `POST /api/auth/register` — Register a regular `USER` (`{ name, email, password }`). Returns `201` with `{ token, user }`.
-- `POST /api/auth/login` — Authenticate user (`{ email, password }`). Returns `200` with `{ token, user }`.
-
-### Events (Protected — requires `Authorization: Bearer <token>`)
-- `POST /api/events` *(Admin only)* — Create event (`{ eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable }`). `ticketPrice` accepts rupees (max 2 decimals, stored as integer paise). `dateTime` requires an ISO timestamp with timezone in the future. Returns `201` with `{ event }`, `400` on validation error, `401` if unauthenticated, `403` for non-admin, `409` (`CONFLICT`) on duplicate `eventCode`.
-- `GET /api/events` *(Authenticated)* — List all upcoming events (`dateTime > now`), ordered by `dateTime` ascending. Returns `200` with `{ events }`, `401` if unauthenticated.
-- `GET /api/events/search` *(Authenticated)* — Search upcoming events by `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact, case-insensitive), `startDate`/`endDate` (ISO timestamp with timezone or `YYYY-MM-DD` in `Asia/Kolkata` `00:00:00.000`–`23:59:59.999`), and `minPrice`/`maxPrice` (rupees, inclusive). Filters combine with `AND`. Returns `200` with `{ events }`, `400` on invalid filters, `401` if unauthenticated.
-- `PUT /api/events/:id` *(Admin only)* — Partial update of an event (at least one field required). `seatsAvailable` cannot be modified via `PUT` (returns `400` `VALIDATION_ERROR`; use `POST /api/events/:id/add-seats` instead). Returns `200` with `{ event }`, `400` on validation error, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` on duplicate `eventCode`.
-- `POST /api/events/:id/add-seats` *(Admin only)* — Atomically add seats (`{ seats }` safe integer from `1` to `1,000,000`). Admins may add seats even after an event has started. Returns `200` with `{ event }`, `400` (`VALIDATION_ERROR`) on invalid input, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` (`SEATS_LIMIT_EXCEEDED`) if the total exceeds `2,147,483,647`.
-- `DELETE /api/events/:id` *(Admin only)* — Delete an event that has no booking history. Returns `204` on success, `401` if unauthenticated, `403` for non-admin, `404` if unknown, `409` (`EVENT_HAS_BOOKINGS`) if any confirmed or cancelled booking exists.
-
-### Bookings (Protected — requires `Authorization: Bearer <token>`)
-- `POST /api/events/:id/book` *(Authenticated)* — Atomically book tickets (`{ tickets }` safe integer from `1` to `2,147,483,647`) for an upcoming event, locking in the current ticket price snapshot. Returns `201` with `{ booking }`, `400` (`VALIDATION_ERROR` or `BOOKING_TOTAL_TOO_LARGE`), `401` if unauthenticated, `404` if unknown event, `409` (`EVENT_STARTED` or `INSUFFICIENT_SEATS`).
-- `GET /api/bookings/me` *(Authenticated)* — List the authenticated user's bookings (with event summary and `canCancel`), ordered by `bookedAt` descending. Returns `200` with `{ bookings }`, `401` if unauthenticated.
-- `POST /api/bookings/:id/cancel` *(Authenticated owner)* — Atomically cancel a confirmed booking before the event starts and restore seats to the event. Returns `200` with `{ booking }`, `400` (`VALIDATION_ERROR`) on invalid ID, `401` if unauthenticated, `403` (`FORBIDDEN`) if not the booking owner, `404` if unknown booking, `409` (`BOOKING_ALREADY_CANCELLED` or `EVENT_STARTED`).
-
-### Error Codes
-All API errors return `{ "error": { "code": "...", "message": "..." } }`:
+All API errors follow `{ "error": { "code": "...", "message": "..." } }`:
 
 | Code | HTTP Status | Description |
 |---|---|---|
 | `VALIDATION_ERROR` | `400` | Invalid request parameters, body fields, or UUID |
 | `INVALID_JSON` | `400` | Malformed JSON request body |
-| `BOOKING_TOTAL_TOO_LARGE` | `400` | Computed booking total exceeds safe integer bounds |
+| `BOOKING_TOTAL_TOO_LARGE` | `400` | Computed booking total exceeds safe signed 32-bit integer bounds |
 | `UNAUTHORIZED` | `401` | Missing, invalid, or expired bearer token, or bad credentials |
 | `FORBIDDEN` | `403` | Authenticated user lacks permission for the operation |
 | `NOT_FOUND` | `404` | Requested route or resource does not exist |
-| `CONFLICT` | `409` | Conflicting resource state (e.g. duplicate email or event code) |
+| `CONFLICT` | `409` | Conflicting resource state (e.g. duplicate email or `eventCode`) |
 | `EVENT_HAS_BOOKINGS` | `409` | Cannot delete an event that has booking history |
 | `EVENT_STARTED` | `409` | Cannot book or cancel for an event that has already started |
 | `INSUFFICIENT_SEATS` | `409` | Not enough seats available for the requested ticket count |
@@ -117,12 +102,82 @@ All API errors return `{ "error": { "code": "...", "message": "..." } }`:
 | `BOOKING_ALREADY_CANCELLED` | `409` | Booking has already been cancelled |
 | `INTERNAL_SERVER_ERROR` | `500` | Unexpected server error |
 
-### Concurrency notes
-The booking and cancellation operations use atomic conditional updates inside interactive Prisma transactions (reading price/booking state and mutating seats within the same transaction). The concurrency tests execute simultaneous HTTP requests through a single Node.js process and a single Prisma client instance, where `@prisma/adapter-better-sqlite3` serializes transactions with an in-process mutex over a synchronous `better-sqlite3` connection; multi-process write contention is not tested.
+## Local Setup & Run Instructions
+
+### Prerequisites
+
+- Node.js `22.24.0` (`>=22 <23`, see `backend/.nvmrc`)
+- npm (use `npm.cmd` / `npx.cmd` in Windows PowerShell)
+
+### 1. Backend Setup (`http://localhost:4000`)
+
+```powershell
+cd backend
+copy .env.example .env
+# Set JWT_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD in .env
+npm.cmd install
+npx.cmd prisma generate
+npx.cmd prisma migrate deploy
+npm.cmd run seed       # Idempotent admin seed (promotes existing USER matching ADMIN_EMAIL without resetting password)
+npm.cmd run seed:demo  # Optional local-only demo data (refuses NODE_ENV=production)
+npm.cmd run dev
+```
+
+#### Local Demo Credentials (`npm run seed:demo` — Local Demo Data Only)
+
+Running `npm.cmd run seed:demo` idempotently upserts 7 upcoming events across `concert`, `conference`, `sports`, and `theatre` (including a free event, a sold-out event, and a few-left event), one demo user, and two confirmed bookings. It refuses to execute when `NODE_ENV=production` and never targets the test database (`test.db`) outside test runs:
+
+- **Email**: `demo.user@example.com`
+- **Password**: `DemoUser123!`
+- **Role**: `USER` *(local demo account only — never use in production)*
+
+### 2. Frontend Setup (`http://localhost:5173`)
+
+The backend runs on port `4000`. In development, Vite proxies `/api` requests to `http://localhost:4000` (`frontend/vite.config.ts`), so the frontend issues relative `/api/...` calls. For deployed builds, configure `VITE_API_URL` (`frontend/.env.example`, empty by default).
+
+```powershell
+cd frontend
+copy .env.example .env
+npm.cmd install
+npm.cmd run dev
+```
+
+## Time Zone Behavior (`Asia/Kolkata` / IST)
+
+- **Backend search filters**: Full ISO strings require an explicit timezone offset. Date-only `startDate` (`YYYY-MM-DD`) maps to `00:00:00.000+05:30` and date-only `endDate` maps to `23:59:59.999+05:30` in `Asia/Kolkata`, independent of server OS timezone.
+- **Frontend display & admin forms**: Event and booking timestamps render in `Asia/Kolkata` (`IST` label via `src/lib/format.ts`). `EventFormModal` (`src/lib/dateTime.ts`) converts `datetime-local` values to/from `Asia/Kolkata` (`+05:30`) wall time regardless of browser/machine timezone, and automated suites are verified under both `TZ=UTC` and `TZ=America/Los_Angeles`.
+
+## Running Tests & Test Reports
+
+```powershell
+# Backend typecheck & suite (uses backend/.env.test -> backend/prisma/test.db)
+cd backend
+npm.cmd run typecheck
+npm.cmd test
+
+# Frontend suite & typecheck/production build
+cd ..\frontend
+npm.cmd test
+npm.cmd run build
+```
+
+Saved raw command outputs (normal runs, `TZ=UTC`, `TZ=America/Los_Angeles`, typecheck, and build verification) are archived in [test-reports/README.md](test-reports/README.md).
+
+## Known Limitations
+
+- **Single-process concurrency model**: Booking and cancellation rely on interactive Prisma transactions (`@prisma/adapter-better-sqlite3`, which serializes writes inside one Node.js process over a synchronous `better-sqlite3` handle). Multi-process contention across separate OS processes is not tested.
+- **Admin past-events visibility**: `/admin` uses `GET /api/events`, which intentionally returns upcoming events (`dateTime > now`) only; past events are not listed in the admin view.
+- **Initial commit bundling**: The initial repository commit (`be33a11`) bundled initial backend/frontend scaffolding together with the first persistence RED test before strict feature-by-feature RED/GREEN commits began.
 
 ## Screenshots
 
-_Screenshots of the completed application will be added after the frontend UI is implemented._
+Placeholder references for UI screenshots (`docs/screenshots/.gitkeep` included; captures pending):
+
+- ![Events](docs/screenshots/events.png)
+- ![My Bookings](docs/screenshots/my-bookings.png)
+- ![Admin](docs/screenshots/admin.png)
+- ![Mobile View](docs/screenshots/mobile.png)
+
 
 ## My AI Usage
 
