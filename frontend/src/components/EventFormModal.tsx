@@ -53,6 +53,7 @@ export function EventFormModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const submitLockRef = useRef(false);
+  const dateTimeInputRef = useRef<HTMLInputElement>(null);
 
   const eventCodeId = useId();
   const nameId = useId();
@@ -98,7 +99,9 @@ export function EventFormModal({
 
     let parsedIso: string | null = null;
     if (!dateTime.trim()) {
-      errors.dateTime = 'Date and time is required.';
+      errors.dateTime = dateTimeInputRef.current?.validity?.badInput
+        ? 'Enter a valid date and time in IST.'
+        : 'Date and time is required.';
     } else {
       parsedIso = fromIstDateTimeLocal(dateTime);
       if (!parsedIso) {
@@ -340,6 +343,7 @@ export function EventFormModal({
               Date and time (IST)
             </label>
             <input
+              ref={dateTimeInputRef}
               id={dateTimeId}
               type="datetime-local"
               value={dateTime}
