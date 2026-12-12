@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from '../components/Modal';
 
@@ -204,5 +204,55 @@ describe('E1.F1 — Shared Modal component', () => {
     expect(document.body.style.overflow).toBe('scroll');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('17. restores focus to fallbackFocusRef when original trigger is disabled or removed on close', () => {
+    function FallbackHost() {
+      const [open, setOpen] = useState(false);
+      const [removeTrigger, setRemoveTrigger] = useState(false);
+      const headingRef = useRef<HTMLHeadingElement>(null);
+
+      return (
+        <div>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Page Heading
+          </h1>
+          {!removeTrigger ? (
+            <button type="button" onClick={() => setOpen(true)}>
+              Open Dialog
+            </button>
+          ) : null}
+          {open ? (
+            <Modal
+              title="Fallback Modal"
+              onClose={() => setOpen(false)}
+              busy={false}
+              fallbackFocusRef={headingRef}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setRemoveTrigger(true);
+                  setOpen(false);
+                }}
+              >
+                Delete Trigger And Close
+              </button>
+            </Modal>
+          ) : null}
+        </div>
+      );
+    }
+
+    render(<FallbackHost />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Dialog' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete Trigger And Close' }),
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: 'Page Heading' }),
+    );
   });
 });
