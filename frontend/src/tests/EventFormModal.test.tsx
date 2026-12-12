@@ -442,4 +442,100 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
+
+  it('normalizes eventCode (trim+uppercase) and category (trim+lowercase) on create and edit diffing', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent(); // EVT-101, conference
+    const createdEvent = makeEvent({
+      id: 'evt-2',
+      eventCode: 'FR-01',
+      category: 'music',
+    });
+    const updatedEvent = makeEvent({
+      id: 'evt-1',
+      eventCode: 'EVT-999',
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: updatedEvent }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [updatedEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    // Create with surrounding whitespace and mixed case
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, {
+      eventCode: ' fr-01 ',
+      category: ' Music ',
+    });
+    const createDialog = screen.getByRole('dialog');
+    await user.click(
+      within(createDialog).getByRole('button', { name: /create event/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const postBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
+    expect(postBody.eventCode).toBe('FR-01');
+    expect(postBody.category).toBe('music');
+
+    // Edit with case-only change -> treated as unchanged
+    const card = screen.getByText('Tech Summit').closest('article')!;
+    await user.click(within(card).getByRole('button', { name: /^edit$/i }));
+    const editDialog = screen.getByRole('dialog');
+
+    await user.clear(within(editDialog).getByLabelText(/event code/i));
+    await user.type(within(editDialog).getByLabelText(/event code/i), 'evt-101');
+    await user.clear(within(editDialog).getByLabelText(/category/i));
+    await user.type(within(editDialog).getByLabelText(/category/i), 'Conference');
+    await user.click(
+      within(editDialog).getByRole('button', { name: /save changes/i }),
+    );
+
+    expect(
+      within(editDialog).getByText(/make at least one change/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // Real code change -> sends uppercase value
+    await user.clear(within(editDialog).getByLabelText(/event code/i));
+    await user.type(
+      within(editDialog).getByLabelText(/event code/i),
+      ' evt-999 ',
+    );
+    await user.click(
+      within(editDialog).getByRole('button', { name: /save changes/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    const putBody = JSON.parse(String(fetchMock.mock.calls[3]![1]?.body));
+    expect(putBody).toEqual({ eventCode: 'EVT-999' });
+  });
 });
