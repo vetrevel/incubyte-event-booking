@@ -62,6 +62,12 @@ npm.cmd install
 npm.cmd run dev
 ```
 
+Implemented frontend capabilities:
+- **Authentication & Routing**: Register, Login, AuthContext persistence, protected routes (`/`, `/bookings`), and admin route guard (`/admin`).
+- **Events & Booking**: Upcoming event listing, multi-filter search with validation and stale-response cancellation, IST (`Asia/Kolkata`) dates, INR currency formatting, and an accessible ticket booking modal.
+- **My Bookings (`/bookings`)**: View user reservations (status, price snapshot, IST booking/event timestamps) and cancel eligible bookings through a confirmation dialog using the shared accessible `Modal`.
+- **Admin Event Management (`/admin`)**: View upcoming events, create and edit events (`EventFormModal` converting `datetime-local` values using explicit `Asia/Kolkata` `+05:30` offsets without modifying seats during edit), add seat capacity (`AddSeatsModal`), and delete events (`DeleteEventModal`, surfacing `409 EVENT_HAS_BOOKINGS` clearly). All mutation dialogs use synchronous submit locks and silent list refreshes.
+
 To run frontend tests and typecheck/production build:
 
 ```powershell
