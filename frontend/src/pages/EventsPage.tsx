@@ -13,8 +13,10 @@ export function EventsPage() {
   const [activeFilters, setActiveFilters] = useState<
     SearchEventsFilters | undefined
   >(undefined);
-  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const selectedEvent =
+    events.find((item) => item.id === selectedEventId) ?? null;
 
   const loadEvents = useCallback(
     async (filters?: SearchEventsFilters, options?: { silent?: boolean }) => {
@@ -59,6 +61,15 @@ export function EventsPage() {
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    if (
+      selectedEventId &&
+      !events.some((item) => item.id === selectedEventId)
+    ) {
+      setSelectedEventId(null);
+    }
+  }, [events, selectedEventId]);
 
   function handleApplyFilters(filters?: SearchEventsFilters) {
     setActiveFilters(filters);
@@ -132,7 +143,7 @@ export function EventsPage() {
             <EventCard
               key={event.id}
               event={event}
-              onBook={(chosen) => setSelectedEvent(chosen)}
+              onBook={(chosen) => setSelectedEventId(chosen.id)}
             />
           ))}
         </div>
@@ -141,7 +152,7 @@ export function EventsPage() {
       {selectedEvent ? (
         <BookingModal
           event={selectedEvent}
-          onClose={() => setSelectedEvent(null)}
+          onClose={() => setSelectedEventId(null)}
           onBookingComplete={() =>
             void loadEvents(activeFilters, { silent: true })
           }

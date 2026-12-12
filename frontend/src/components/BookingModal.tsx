@@ -26,6 +26,7 @@ export function BookingModal({
   );
   const submitLockRef = useRef(false);
 
+  const isSoldOut = event.seatsAvailable <= 0;
   const validQuantity = parseBookingQuantity(ticketsText, event.seatsAvailable);
 
   const liveTotalRupees =
@@ -35,7 +36,7 @@ export function BookingModal({
 
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    if (submitLockRef.current || isSubmitting) {
+    if (submitLockRef.current || isSubmitting || isSoldOut) {
       return;
     }
 
@@ -110,6 +111,12 @@ export function BookingModal({
             </div>
           ) : null}
 
+          {isSoldOut ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+              Sold out — no seats remaining for this event.
+            </p>
+          ) : null}
+
           <div className="flex items-center justify-between text-sm text-slate-600">
             <span>Unit price</span>
             <span className="font-medium text-slate-900">
@@ -168,7 +175,7 @@ export function BookingModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isSoldOut}
               className="flex-1 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? 'Booking...' : 'Confirm Booking'}
