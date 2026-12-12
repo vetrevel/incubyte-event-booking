@@ -3,15 +3,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { listEvents } from '../api/events';
 import type { EventItem } from '../api/types';
+import { EventFormModal } from '../components/EventFormModal';
 import { formatDateTimeIST, formatPriceINR } from '../lib/format';
 
 export function AdminEventsPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const requestIdRef = useRef(0);
+
+  const editingEvent = editingEventId
+    ? (events.find((event) => event.id === editingEventId) ?? null)
+    : null;
 
   const loadEvents = useCallback(async (options?: { silent?: boolean }) => {
     const requestId = ++requestIdRef.current;
@@ -70,6 +77,10 @@ export function AdminEventsPage() {
 
         <button
           type="button"
+          onClick={() => {
+            setEditingEventId(null);
+            setFormMode('create');
+          }}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -171,6 +182,10 @@ export function AdminEventsPage() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
                     type="button"
+                    onClick={() => {
+                      setEditingEventId(event.id);
+                      setFormMode('edit');
+                    }}
                     className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     Edit
@@ -192,6 +207,23 @@ export function AdminEventsPage() {
             </article>
           ))}
         </div>
+      )}
+
+      {(formMode === 'create' ||
+        (formMode === 'edit' && editingEvent !== null)) && (
+        <EventFormModal
+          mode={formMode}
+          event={editingEvent ?? undefined}
+          onClose={() => {
+            setFormMode(null);
+            setEditingEventId(null);
+          }}
+          onSuccess={() => {
+            setFormMode(null);
+            setEditingEventId(null);
+            void loadEvents({ silent: true });
+          }}
+        />
       )}
     </section>
   );
