@@ -601,4 +601,93 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
     const postBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
     expect(postBody.ticketPrice).toBe(21474836.47);
   });
+
+  it('rejects abc, 1e2, .5, 5. and accepts 19.99 and 0 per price regex', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const created1999 = makeEvent({
+      id: 'evt-p1',
+      eventCode: 'P-1999',
+      ticketPrice: 19.99,
+    });
+    const created0 = makeEvent({
+      id: 'evt-p0',
+      eventCode: 'P-0',
+      ticketPrice: 0,
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: created1999 }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent, created1999] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: created0 }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, created1999, created0] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'P-1999', ticketPrice: '0' });
+    const dialog = screen.getByRole('dialog');
+    const priceInput = within(dialog).getByLabelText(/ticket price/i);
+
+    for (const invalidPrice of ['abc', '1e2', '.5', '5.']) {
+      await user.clear(priceInput);
+      await user.type(priceInput, invalidPrice);
+      await user.click(
+        within(dialog).getByRole('button', { name: /create event/i }),
+      );
+      expect(
+        within(dialog).getByText(/0 or more with at most 2 decimal places/i),
+      ).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+
+    // 19.99 accepted and sent as numeric 19.99
+    await user.clear(priceInput);
+    await user.type(priceInput, '19.99');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).ticketPrice,
+    ).toBe(19.99);
+
+    // 0 accepted and sent as numeric 0
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'P-0', ticketPrice: '0' });
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /create event/i,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[3]![1]?.body)).ticketPrice,
+    ).toBe(0);
+  });
 });
