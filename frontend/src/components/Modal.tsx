@@ -1,10 +1,18 @@
 import { X } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+} from 'react';
 
 export interface ModalProps {
   title: string;
   onClose: () => void;
   busy: boolean;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
@@ -43,14 +51,22 @@ function isElementDisabled(element: HTMLElement): boolean {
   }
 }
 
-export function Modal({ title, onClose, busy, children }: ModalProps) {
+export function Modal({
+  title,
+  onClose,
+  busy,
+  fallbackFocusRef,
+  children,
+}: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(busy);
   const onCloseRef = useRef(onClose);
+  const fallbackFocusRefHolder = useRef(fallbackFocusRef);
 
   busyRef.current = busy;
   onCloseRef.current = onClose;
+  fallbackFocusRefHolder.current = fallbackFocusRef;
 
   useEffect(() => {
     const previousActiveElement =
@@ -124,6 +140,11 @@ export function Modal({ title, onClose, busy, children }: ModalProps) {
         !isElementDisabled(previousActiveElement)
       ) {
         previousActiveElement.focus();
+      } else if (
+        fallbackFocusRefHolder.current?.current &&
+        fallbackFocusRefHolder.current.current.isConnected
+      ) {
+        fallbackFocusRefHolder.current.current.focus();
       }
     };
   }, []);

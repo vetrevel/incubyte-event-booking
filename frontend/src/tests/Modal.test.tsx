@@ -206,7 +206,9 @@ describe('E1.F1 — Shared Modal component', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('17. restores focus to fallbackFocusRef when original trigger is disabled or removed on close', () => {
+  it('17. restores focus to fallbackFocusRef when original trigger is disabled or removed on close', async () => {
+    const user = userEvent.setup();
+
     function FallbackHost() {
       const [open, setOpen] = useState(false);
       const [removeTrigger, setRemoveTrigger] = useState(false);
@@ -245,8 +247,8 @@ describe('E1.F1 — Shared Modal component', () => {
     }
 
     render(<FallbackHost />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open Dialog' }));
-    fireEvent.click(
+    await user.click(screen.getByRole('button', { name: 'Open Dialog' }));
+    await user.click(
       screen.getByRole('button', { name: 'Delete Trigger And Close' }),
     );
 
