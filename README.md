@@ -107,39 +107,109 @@ All API errors follow `{ "error": { "code": "...", "message": "..." } }`:
 ### Prerequisites
 
 - Node.js `22.24.0` (`>=22 <23`, see `backend/.nvmrc`)
-- npm (use `npm.cmd` / `npx.cmd` in Windows PowerShell)
+- npm (use `npm.cmd` and `npx.cmd` in Windows PowerShell; commands below use `npm ci` / `npm.cmd ci` instead of `npm install` so lockfiles are not modified)
 
-### 1. Backend Setup (`http://localhost:4000`)
+### Quick Start (Two Terminals)
+
+1. **Terminal 1 — Backend API (`http://localhost:4000`)**:
 
 ```powershell
 cd backend
-copy .env.example .env
-# Set JWT_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD in .env
-npm.cmd install
+npm.cmd ci
+Copy-Item .env.example .env
+Copy-Item .env.test.example .env.test
+# Edit backend/.env to set strong JWT_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD values
 npx.cmd prisma generate
 npx.cmd prisma migrate deploy
-npm.cmd run seed       # Idempotent admin seed (promotes existing USER matching ADMIN_EMAIL without resetting password)
-npm.cmd run seed:demo  # Optional local-only demo data (refuses NODE_ENV=production)
+npm.cmd run seed       # Optional: creates/promotes admin from your backend/.env values
+npm.cmd run seed:demo  # Optional: local demo events, demo user, and 2 demo bookings
 npm.cmd run dev
 ```
 
-#### Local Demo Credentials (`npm run seed:demo` — Local Demo Data Only)
+2. **Terminal 2 — Frontend App (`http://localhost:5173`)**:
 
-Running `npm.cmd run seed:demo` idempotently upserts 7 upcoming events across `concert`, `conference`, `sports`, and `theatre` (including a free event, a sold-out event, and a few-left event), one demo user, and two confirmed bookings. It refuses to execute when `NODE_ENV=production` and never targets the test database (`test.db`) outside test runs:
+```powershell
+cd frontend
+npm.cmd ci
+Copy-Item .env.example .env
+npm.cmd run dev
+```
+
+Open Vite's printed URL (`http://localhost:5173`).
+
+- **Demo login** *(available only after running `npm.cmd run seed:demo`; local demo data only)*: `demo.user@example.com` / `DemoUser123!` (`USER` role).
+- **Admin login**: Use the exact `ADMIN_EMAIL` and `ADMIN_PASSWORD` values you configured in `backend/.env` before running `npm.cmd run seed` (no default admin password is published).
+
+### 1. Backend Setup (`http://localhost:4000`)
+
+Copy both environment templates before running migrations or tests:
+
+- **Windows PowerShell**:
+
+```powershell
+cd backend
+npm.cmd ci
+Copy-Item .env.example .env
+Copy-Item .env.test.example .env.test
+```
+
+- **POSIX (macOS / Linux / Git Bash)**:
+
+```bash
+cd backend
+npm ci
+cp .env.example .env
+cp .env.test.example .env.test
+```
+
+Then run in exact order:
+
+```powershell
+npx.cmd prisma generate
+npx.cmd prisma migrate deploy
+# Optional: set JWT_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD in backend/.env, then seed admin:
+npm.cmd run seed
+# Optional: seed local demo data (refuses NODE_ENV=production):
+npm.cmd run seed:demo
+npm.cmd run dev
+npm.cmd test
+```
+
+> **Test database note**: Backend tests load `backend/.env.test` (`DATABASE_URL="file:./test.db"`). Running `npm.cmd test` requires `npx.cmd prisma generate` and the versioned migration files in `backend/prisma/migrations/`, **not** the dev database (`dev.db`).
+
+#### Local Demo Data (`npm run seed:demo` — Local Demo Data Only)
+
+Running `npm.cmd run seed:demo` idempotently upserts 7 upcoming events across `concert`, `conference`, `sports`, and `theatre` (including a free event, a sold-out event, and a few-left event), one demo user, and two confirmed bookings. It refuses to execute when `NODE_ENV=production` and never targets `test.db` outside test runs:
 
 - **Email**: `demo.user@example.com`
 - **Password**: `DemoUser123!`
 - **Role**: `USER` *(local demo account only — never use in production)*
+- **Rerun behavior**: `seed:demo` can be re-run safely; it does **not** change `seatsAvailable` counts or create duplicate bookings, but its `upsert` update branch resets `name`, `venue`, `category`, `dateTime`, and `ticketPricePaise` of the demo events back to their defaults and shifts their `dateTime` values slightly later on each run (computed relative to the current time).
 
 ### 2. Frontend Setup (`http://localhost:5173`)
 
 The backend runs on port `4000`. In development, Vite proxies `/api` requests to `http://localhost:4000` (`frontend/vite.config.ts`), so the frontend issues relative `/api/...` calls. For deployed builds, configure `VITE_API_URL` (`frontend/.env.example`, empty by default).
 
+- **Windows PowerShell**:
+
 ```powershell
 cd frontend
-copy .env.example .env
-npm.cmd install
+npm.cmd ci
+Copy-Item .env.example .env
 npm.cmd run dev
+npm.cmd test
+npm.cmd run build
+```
+
+- **POSIX (macOS / Linux / Git Bash)**:
+
+```bash
+cd frontend
+npm ci
+cp .env.example .env
+npm run dev
+npm test
+npm run build
 ```
 
 ## Time Zone Behavior (`Asia/Kolkata` / IST)
@@ -149,8 +219,10 @@ npm.cmd run dev
 
 ## Running Tests & Test Reports
 
+Ensure `npx.cmd prisma generate` has been run and `backend/.env.test` (`file:./test.db`) exists (tests use `.env.test` plus migration files, not `dev.db`):
+
 ```powershell
-# Backend typecheck & suite (uses backend/.env.test -> backend/prisma/test.db)
+# Backend typecheck & suite
 cd backend
 npm.cmd run typecheck
 npm.cmd test
