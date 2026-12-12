@@ -153,4 +153,114 @@ describe('E1.F5 — Silent post-booking refresh', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(bookButton);
   });
+
+  it('3-5. shows Loading events skeleton on initial load and filter changes, and ignores stale silent refresh after newer filter request', async () => {
+    const user = userEvent.setup();
+    let resolveInitial!: (value: Response) => void;
+    let resolveSilentRefresh!: (value: Response) => void;
+    let resolveFilterSearch!: (value: Response) => void;
+
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInitial = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            booking: {
+              id: 'b-sil-race',
+              eventId: 'evt-silent-1',
+              tickets: 1,
+              unitPrice: 500,
+              totalPrice: 500,
+              bookedAt: '2030-06-01T10:00:00.000Z',
+              status: 'confirmed',
+            },
+          }),
+          { status: 201 },
+        ),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSilentRefresh = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFilterSearch = resolve;
+          }),
+      );
+
+    render(<EventsPage />);
+    expect(screen.getByLabelText(/loading events/i)).toBeInTheDocument();
+
+    resolveInitial(
+      new Response(JSON.stringify({ events: [makeEvent(5)] }), {
+        status: 200,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Silent Refresh Concert')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /^book$/i }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /confirm booking/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('dialog')).getByText(/booking confirmed/i),
+      ).toBeInTheDocument();
+    });
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /done/i }),
+    );
+
+    await user.type(screen.getByLabelText(/^name$/i), 'Filtered');
+    await user.click(screen.getByRole('button', { name: /apply/i }));
+
+    expect(screen.getByLabelText(/loading events/i)).toBeInTheDocument();
+
+    resolveFilterSearch(
+      new Response(
+        JSON.stringify({
+          events: [
+            {
+              ...makeEvent(9),
+              id: 'evt-filtered',
+              name: 'Filtered Winner',
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Filtered Winner')).toBeInTheDocument();
+    });
+
+    // Late silent refresh from earlier booking must be ignored.
+    resolveSilentRefresh(
+      new Response(JSON.stringify({ events: [makeEvent(4)] }), {
+        status: 200,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Silent Refresh Concert'),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Filtered Winner')).toBeInTheDocument();
+  });
 });
