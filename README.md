@@ -53,17 +53,21 @@ npm.cmd test
 
 ### 2. Frontend Setup
 
+The backend runs on port `4000`. In development, Vite proxies `/api` requests to `http://localhost:4000` (configured in `frontend/vite.config.ts`), so the frontend uses relative `/api/...` URLs. For deployed environments, configure `VITE_API_URL` (see `frontend/.env.example`, empty by default).
+
 ```powershell
 cd frontend
+copy .env.example .env
 npm.cmd install
 npm.cmd run dev
 ```
 
-To run frontend tests:
+To run frontend tests and typecheck/production build:
 
 ```powershell
 cd frontend
 npm.cmd test
+npm.cmd run build
 ```
 
 ## API Endpoints
