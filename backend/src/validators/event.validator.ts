@@ -13,6 +13,7 @@ export const ticketPriceSchema = z
   .number()
   .finite('Ticket price must be a finite number')
   .min(0, 'Ticket price must be at least 0')
+  .max(21474836.47, 'Ticket price must not exceed 21474836.47')
   .refine(
     (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
     'Ticket price must have at most 2 decimal places',
