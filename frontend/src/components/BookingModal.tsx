@@ -3,6 +3,7 @@ import { ApiError } from '../api/client';
 import { bookEvent } from '../api/events';
 import type { BookingItem, EventItem } from '../api/types';
 import { formatDateTimeIST, formatPriceINR } from '../lib/format';
+import { parseBookingQuantity } from '../lib/validation';
 import { Modal } from './Modal';
 
 interface BookingModalProps {
@@ -24,16 +25,12 @@ export function BookingModal({
     null,
   );
 
-  const parsedTickets = Number(ticketsText);
-  const isQuantityValid =
-    ticketsText.trim() !== '' &&
-    Number.isInteger(parsedTickets) &&
-    parsedTickets >= 1 &&
-    parsedTickets <= event.seatsAvailable;
+  const validQuantity = parseBookingQuantity(ticketsText, event.seatsAvailable);
 
-  const liveTotalRupees = isQuantityValid
-    ? (Math.round(event.ticketPrice * 100) * parsedTickets) / 100
-    : 0;
+  const liveTotalRupees =
+    validQuantity !== null
+      ? (Math.round(event.ticketPrice * 100) * validQuantity) / 100
+      : 0;
 
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
@@ -44,7 +41,7 @@ export function BookingModal({
     setValidationError(null);
     setServerError(null);
 
-    if (!isQuantityValid) {
+    if (validQuantity === null) {
       setValidationError(
         `Tickets must be between 1 and ${event.seatsAvailable}`,
       );
@@ -53,7 +50,7 @@ export function BookingModal({
 
     setIsSubmitting(true);
     try {
-      const response = await bookEvent(event.id, parsedTickets);
+      const response = await bookEvent(event.id, validQuantity);
       setConfirmedBooking(response.booking);
       onBookingComplete();
     } catch (error) {

@@ -46,3 +46,26 @@ export function validateRegisterForm(
   }
   return errors;
 }
+
+const DIGITS_ONLY_REGEX = /^\d+$/;
+
+export function parseBookingQuantity(
+  rawValue: string,
+  seatsAvailable: number,
+): number | null {
+  const trimmed = rawValue.trim();
+  if (!DIGITS_ONLY_REGEX.test(trimmed)) {
+    return null;
+  }
+
+  const quantity = Number(trimmed);
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1 ||
+    quantity > seatsAvailable
+  ) {
+    return null;
+  }
+
+  return quantity;
+}
