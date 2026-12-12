@@ -945,4 +945,39 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
     });
     expect(screen.getByText('Tech Summit').closest('article')).toBe(cardBefore);
   });
+
+  it('shows IST invalid date message when datetime-local reports badInput on invalid calendar date', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ events: [makeEvent()] }), { status: 200 }),
+    );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user);
+
+    const dialog = screen.getByRole('dialog');
+    const dateInput = within(dialog).getByLabelText(
+      /date and time \(ist\)/i,
+    ) as HTMLInputElement;
+    // HTML5 datetime-local sanitizes invalid dates (e.g. 2030-02-30) to "" and marks validity.badInput = true
+    fireEvent.change(dateInput, { target: { value: '2030-02-30T10:00' } });
+    Object.defineProperty(dateInput, 'validity', {
+      value: { ...dateInput.validity, badInput: true },
+      configurable: true,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    expect(
+      within(dialog).getByText('Enter a valid date and time in IST.'),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
