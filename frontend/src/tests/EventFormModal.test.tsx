@@ -1,0 +1,445 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventItem } from '../api/types';
+import { AdminEventsPage } from '../pages/AdminEventsPage';
+
+function makeEvent(overrides: Partial<EventItem> = {}): EventItem {
+  return {
+    id: 'evt-1',
+    eventCode: 'EVT-101',
+    name: 'Tech Summit',
+    venue: 'Convention Center',
+    category: 'conference',
+    dateTime: '2030-07-15T13:30:00.000Z', // 19:00 IST
+    ticketPrice: 499.5,
+    seatsAvailable: 40,
+    createdAt: '2030-06-01T00:00:00.000Z',
+    updatedAt: '2030-06-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+async function fillValidCreateForm(
+  user: ReturnType<typeof userEvent.setup>,
+  overrides?: Partial<{
+    eventCode: string;
+    name: string;
+    venue: string;
+    category: string;
+    dateTime: string;
+    ticketPrice: string;
+    seatsAvailable: string;
+  }>,
+) {
+  await user.type(
+    screen.getByLabelText(/event code/i),
+    overrides?.eventCode ?? 'NEW-202',
+  );
+  await user.type(
+    screen.getByLabelText(/event name/i),
+    overrides?.name ?? 'Indie Night',
+  );
+  await user.type(
+    screen.getByLabelText(/venue/i),
+    overrides?.venue ?? 'Blue Note Club',
+  );
+  await user.type(
+    screen.getByLabelText(/category/i),
+    overrides?.category ?? 'music',
+  );
+  fireEvent.change(screen.getByLabelText(/date and time \(ist\)/i), {
+    target: { value: overrides?.dateTime ?? '2030-08-20T18:30' },
+  });
+  await user.type(
+    screen.getByLabelText(/ticket price/i),
+    overrides?.ticketPrice ?? '299.50',
+  );
+  await user.type(
+    screen.getByLabelText(/seats available/i),
+    overrides?.seatsAvailable ?? '120',
+  );
+}
+
+describe('F4 — Admin Create and Edit EventFormModal', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-06-10T06:00:00.000Z'));
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('validates required, past date, negative/3-decimal price, and invalid seats without calling API', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ events: [makeEvent()] }), { status: 200 }),
+    );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+
+    // Submit empty
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText(/event code is required/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Fill past date, >2 decimals price, invalid seats
+    await fillValidCreateForm(user, {
+      dateTime: '2030-06-09T10:00',
+      ticketPrice: '12.345',
+      seatsAvailable: '1.5',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText(/must be in the future/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/at most 2 decimal places/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/whole number of 0 or more/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Negative price rejected
+    await user.clear(within(dialog).getByLabelText(/ticket price/i));
+    await user.type(within(dialog).getByLabelText(/ticket price/i), '-5');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText(/0 or more with at most 2 decimal places/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates an event with IST +05:30 dateTime, supports 0 price, silently refreshes, and returns focus to New event button', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const createdEvent = makeEvent({
+      id: 'evt-2',
+      eventCode: 'FREE-01',
+      name: 'Community Meetup',
+      venue: 'Auditorium',
+      category: 'meetup',
+      dateTime: '2030-08-20T13:00:00.000Z', // 18:30 IST
+      ticketPrice: 0,
+      seatsAvailable: 80,
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    const newEventButton = screen.getByRole('button', { name: /new event/i });
+    await user.click(newEventButton);
+
+    await fillValidCreateForm(user, {
+      eventCode: 'FREE-01',
+      name: 'Community Meetup',
+      venue: 'Auditorium',
+      category: 'meetup',
+      dateTime: '2030-08-20T18:30',
+      ticketPrice: '0',
+      seatsAvailable: '80',
+    });
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Silent refresh: skeleton never flashed and new event appears
+    expect(
+      screen.queryByLabelText(/loading admin events/i),
+    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Community Meetup')).toBeInTheDocument();
+    });
+    expect(newEventButton).toHaveFocus();
+
+    const postCall = fetchMock.mock.calls[1]!;
+    expect(postCall[0]).toBe('/api/events');
+    expect(postCall[1]?.method).toBe('POST');
+    expect(JSON.parse(String(postCall[1]?.body))).toEqual({
+      eventCode: 'FREE-01',
+      name: 'Community Meetup',
+      venue: 'Auditorium',
+      category: 'meetup',
+      dateTime: '2030-08-20T18:30:00.000+05:30',
+      ticketPrice: 0,
+      seatsAvailable: 80,
+    });
+  });
+
+  it('shows inline 409 conflict error on eventCode field while keeping form retryable', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const createdEvent = makeEvent({
+      id: 'evt-2',
+      eventCode: 'UNIQ-02',
+      name: 'Indie Night',
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'CONFLICT',
+              message: 'Event code already exists',
+            },
+          }),
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'EVT-101' });
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText('Event code already exists'),
+      ).toBeInTheDocument();
+    });
+    expect(within(dialog).getByLabelText(/event code/i)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    // Preserved values allow immediate retry
+    expect(within(dialog).getByLabelText(/event name/i)).toHaveValue(
+      'Indie Night',
+    );
+
+    await user.clear(within(dialog).getByLabelText(/event code/i));
+    await user.type(within(dialog).getByLabelText(/event code/i), 'UNIQ-02');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('edits an event without seatsAvailable, sends only changed fields, silently refreshes, and returns focus to Edit button', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const updatedEvent = makeEvent({
+      name: 'Tech Summit Deluxe',
+      ticketPrice: 549.75,
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: updatedEvent }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [updatedEvent] }), {
+          status: 200,
+        }),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    const card = screen.getByText('Tech Summit').closest('article')!;
+    const editButton = within(card).getByRole('button', { name: /^edit$/i });
+    await user.click(editButton);
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).queryByLabelText(/seats available/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'To change available seats, use the Add Seats action.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByLabelText(/date and time \(ist\)/i),
+    ).toHaveValue('2030-07-15T19:00');
+    expect(within(dialog).getByLabelText(/ticket price/i)).toHaveValue('499.5');
+
+    // No changes yet -> blocks submit with message
+    await user.click(
+      within(dialog).getByRole('button', { name: /save changes/i }),
+    );
+    expect(
+      within(dialog).getByText(/make at least one change/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.clear(within(dialog).getByLabelText(/event name/i));
+    await user.type(
+      within(dialog).getByLabelText(/event name/i),
+      'Tech Summit Deluxe',
+    );
+    await user.clear(within(dialog).getByLabelText(/ticket price/i));
+    await user.type(within(dialog).getByLabelText(/ticket price/i), '549.75');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /save changes/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const putCall = fetchMock.mock.calls[1]!;
+    expect(putCall[0]).toBe('/api/events/evt-1');
+    expect(putCall[1]?.method).toBe('PUT');
+    expect(JSON.parse(String(putCall[1]?.body))).toEqual({
+      name: 'Tech Summit Deluxe',
+      ticketPrice: 549.75,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit Deluxe')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText('Tech Summit Deluxe')
+        .closest('article')!
+        .querySelector('button'),
+    ).toBeTruthy();
+    expect(editButton).toHaveFocus();
+  });
+
+  it('prevents same-tick double submit with synchronous ref lock and blocks Escape while busy', async () => {
+    const user = userEvent.setup();
+    let resolvePost!: (value: Response) => void;
+    const initialEvent = makeEvent();
+    const createdEvent = makeEvent({ id: 'evt-2', eventCode: 'LOCK-1' });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePost = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'LOCK-1' });
+
+    const dialog = screen.getByRole('dialog');
+    const form = dialog.querySelector('form')!;
+
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      within(dialog).getByRole('button', { name: /saving/i }),
+    ).toBeDisabled();
+
+    // Escape does nothing while busy
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    resolvePost(
+      new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+});
