@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { createEvent, updateEvent } from '../api/events';
 import type { EventItem, UpdateEventRequest } from '../api/types';
@@ -8,6 +8,7 @@ import { Modal } from './Modal';
 export interface EventFormModalProps {
   mode: 'create' | 'edit';
   event?: EventItem;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -27,6 +28,7 @@ const MAX_INT_32 = 2147483647;
 export function EventFormModal({
   mode,
   event,
+  fallbackFocusRef,
   onClose,
   onSuccess,
 }: EventFormModalProps) {
@@ -229,6 +231,7 @@ export function EventFormModal({
       title={isEdit ? 'Edit event' : 'Create event'}
       onClose={handleClose}
       busy={isSubmitting}
+      fallbackFocusRef={fallbackFocusRef}
     >
       <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">

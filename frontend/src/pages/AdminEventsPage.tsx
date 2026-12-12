@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { listEvents } from '../api/events';
 import type { EventItem } from '../api/types';
+import { AddSeatsModal } from '../components/AddSeatsModal';
+import { DeleteEventModal } from '../components/DeleteEventModal';
 import { EventFormModal } from '../components/EventFormModal';
 import { formatDateTimeIST, formatPriceINR } from '../lib/format';
 
@@ -12,12 +14,25 @@ export function AdminEventsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+  const [addingSeatsEventId, setAddingSeatsEventId] = useState<string | null>(
+    null,
+  );
+  const [pendingDeleteFocusId, setPendingDeleteFocusId] = useState<
+    string | null
+  >(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const requestIdRef = useRef(0);
 
   const editingEvent = editingEventId
     ? (events.find((event) => event.id === editingEventId) ?? null)
+    : null;
+  const deletingEvent = deletingEventId
+    ? (events.find((event) => event.id === deletingEventId) ?? null)
+    : null;
+  const addingSeatsEvent = addingSeatsEventId
+    ? (events.find((event) => event.id === addingSeatsEventId) ?? null)
     : null;
 
   const loadEvents = useCallback(async (options?: { silent?: boolean }) => {
@@ -57,6 +72,19 @@ export function AdminEventsPage() {
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    if (!pendingDeleteFocusId || deletingEventId !== null) {
+      return;
+    }
+    const stillPresent = events.some(
+      (event) => event.id === pendingDeleteFocusId,
+    );
+    if (!stillPresent) {
+      headingRef.current?.focus();
+      setPendingDeleteFocusId(null);
+    }
+  }, [deletingEventId, events, pendingDeleteFocusId]);
 
   return (
     <section className="space-y-6">
@@ -192,12 +220,14 @@ export function AdminEventsPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setAddingSeatsEventId(event.id)}
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     Add Seats
                   </button>
                   <button
                     type="button"
+                    onClick={() => setDeletingEventId(event.id)}
                     className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   >
                     Delete
@@ -214,6 +244,7 @@ export function AdminEventsPage() {
         <EventFormModal
           mode={formMode}
           event={editingEvent ?? undefined}
+          fallbackFocusRef={headingRef}
           onClose={() => {
             setFormMode(null);
             setEditingEventId(null);
@@ -221,6 +252,31 @@ export function AdminEventsPage() {
           onSuccess={() => {
             setFormMode(null);
             setEditingEventId(null);
+            void loadEvents({ silent: true });
+          }}
+        />
+      )}
+
+      {deletingEvent && (
+        <DeleteEventModal
+          event={deletingEvent}
+          fallbackFocusRef={headingRef}
+          onClose={() => setDeletingEventId(null)}
+          onSuccess={() => {
+            setPendingDeleteFocusId(deletingEvent.id);
+            setDeletingEventId(null);
+            void loadEvents({ silent: true });
+          }}
+        />
+      )}
+
+      {addingSeatsEvent && (
+        <AddSeatsModal
+          event={addingSeatsEvent}
+          fallbackFocusRef={headingRef}
+          onClose={() => setAddingSeatsEventId(null)}
+          onSuccess={() => {
+            setAddingSeatsEventId(null);
             void loadEvents({ silent: true });
           }}
         />
