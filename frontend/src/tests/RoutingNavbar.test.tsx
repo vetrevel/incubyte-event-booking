@@ -37,8 +37,12 @@ describe('E3 — Routing, guards and Navbar', () => {
   beforeEach(() => {
     localStorage.clear();
     fetchMock.mockReset();
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ events: [] }), { status: 200 }),
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ events: [], bookings: [] }), {
+          status: 200,
+        }),
+      ),
     );
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -98,7 +102,11 @@ describe('E3 — Routing, guards and Navbar', () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('link', { name: 'My Bookings' }));
-    expect(screen.getByText(/coming in the next step/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: /my bookings/i }),
+      ).toBeInTheDocument();
+    });
   });
 
   it('allows ADMIN to access /admin, toggles mobile menu, and logs out cleanly', async () => {
@@ -107,7 +115,17 @@ describe('E3 — Routing, guards and Navbar', () => {
     renderRoute('/admin');
 
     expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument();
-    expect(screen.getByText(/coming in the next step/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          level: 1,
+          name: /admin event management/i,
+        }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/past events are not listed here/i),
+    ).toBeInTheDocument();
 
     const toggleButton = screen.getByRole('button', {
       name: /toggle navigation/i,
