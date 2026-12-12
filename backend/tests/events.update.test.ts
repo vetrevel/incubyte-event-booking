@@ -239,4 +239,27 @@ describe('Feature d — PUT /api/events/:id', () => {
     expect(stored!.seatsAvailable).toBe(100);
     expect(stored!.name).toBe('Original Show');
   });
+
+  it('accepts max ticketPrice 21474836.47 and rejects 21474836.48 and 99999999999 with 400 VALIDATION_ERROR', async () => {
+    const overByCent = await request(app)
+      .put(`/api/events/${event1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: 21474836.48 });
+    expect(overByCent.status).toBe(400);
+    expect(overByCent.body.error.code).toBe('VALIDATION_ERROR');
+
+    const hugePrice = await request(app)
+      .put(`/api/events/${event1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: 99999999999 });
+    expect(hugePrice.status).toBe(400);
+    expect(hugePrice.body.error.code).toBe('VALIDATION_ERROR');
+
+    const okRes = await request(app)
+      .put(`/api/events/${event1Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: 21474836.47 });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.event.ticketPrice).toBe(21474836.47);
+  });
 });

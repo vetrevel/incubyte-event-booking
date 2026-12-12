@@ -339,4 +339,51 @@ describe('Feature a — POST /api/events', () => {
     expect(stored1!.ticketPricePaise).toBe(1999);
     expect(stored2!.ticketPricePaise).toBe(29);
   });
+
+  it('accepts max ticketPrice 21474836.47 and rejects 21474836.48 and 99999999999 with 400 VALIDATION_ERROR', async () => {
+    const okRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PRICE-MAX',
+        name: 'Max Price Event',
+        venue: 'Main Hall',
+        category: 'concert',
+        dateTime: futureIso(),
+        ticketPrice: 21474836.47,
+        seatsAvailable: 10,
+      });
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.event.ticketPrice).toBe(21474836.47);
+
+    const overByCent = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PRICE-OVER1',
+        name: 'Over Price Event',
+        venue: 'Main Hall',
+        category: 'concert',
+        dateTime: futureIso(),
+        ticketPrice: 21474836.48,
+        seatsAvailable: 10,
+      });
+    expect(overByCent.status).toBe(400);
+    expect(overByCent.body.error.code).toBe('VALIDATION_ERROR');
+
+    const hugePrice = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PRICE-OVER2',
+        name: 'Huge Price Event',
+        venue: 'Main Hall',
+        category: 'concert',
+        dateTime: futureIso(),
+        ticketPrice: 99999999999,
+        seatsAvailable: 10,
+      });
+    expect(hugePrice.status).toBe(400);
+    expect(hugePrice.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });
