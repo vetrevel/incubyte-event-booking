@@ -690,4 +690,259 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
       JSON.parse(String(fetchMock.mock.calls[3]![1]?.body)).ticketPrice,
     ).toBe(0);
   });
+
+  it('shows 400 VALIDATION_ERROR and network failure alerts while keeping values editable', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const createdEvent = makeEvent({ id: 'evt-ok', eventCode: 'OK-01' });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Server rejected venue format',
+            },
+          }),
+          { status: 400 },
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, createdEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'OK-01' });
+    const dialog = screen.getByRole('dialog');
+
+    // 400 VALIDATION_ERROR
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Server rejected venue format',
+      );
+    });
+    expect(within(dialog).getByLabelText(/event code/i)).toHaveValue('OK-01');
+    expect(within(dialog).getByLabelText(/venue/i)).toHaveValue(
+      'Blue Note Club',
+    );
+    expect(within(dialog).getByLabelText(/venue/i)).not.toBeDisabled();
+
+    // Edit venue and hit network failure
+    await user.clear(within(dialog).getByLabelText(/venue/i));
+    await user.type(within(dialog).getByLabelText(/venue/i), 'Club Updated');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        /unable to reach the server/i,
+      );
+    });
+    expect(within(dialog).getByLabelText(/venue/i)).toHaveValue(
+      'Club Updated',
+    );
+
+    // Retry succeeds
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('rejects dateTime equal to now, invalid seats, and validates per-field required errors while accepting 0 seats', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const zeroSeatsEvent = makeEvent({
+      id: 'evt-z',
+      eventCode: 'ZERO-SEATS',
+      seatsAvailable: 0,
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: zeroSeatsEvent }), {
+          status: 201,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, zeroSeatsEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    const dialog = screen.getByRole('dialog');
+
+    // Empty submit checks all required messages
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText('Event code is required.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Event name is required.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Venue is required.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Category is required.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Date and time is required.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Ticket price is required.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Seats available is required.'),
+    ).toBeInTheDocument();
+
+    // Exact boundary dateTime === now (2030-06-10T06:00:00Z == 2030-06-10T11:30 IST) and invalid seats
+    await fillValidCreateForm(user, {
+      eventCode: 'ZERO-SEATS',
+      dateTime: '2030-06-10T11:30',
+      seatsAvailable: '-1',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText('Date and time must be in the future.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Seats available must be a whole number of 0 or more.',
+      ),
+    ).toBeInTheDocument();
+
+    // Seats > 2147483647 rejected
+    await user.clear(within(dialog).getByLabelText(/seats available/i));
+    await user.type(
+      within(dialog).getByLabelText(/seats available/i),
+      '2147483648',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+    expect(
+      within(dialog).getByText(
+        'Seats available must be a whole number between 0 and 2,147,483,647.',
+      ),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Fix dateTime to future and seats to "0" -> succeeds
+    fireEvent.change(within(dialog).getByLabelText(/date and time \(ist\)/i), {
+      target: { value: '2030-08-20T18:30' },
+    });
+    await user.clear(within(dialog).getByLabelText(/seats available/i));
+    await user.type(within(dialog).getByLabelText(/seats available/i), '0');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).seatsAvailable,
+    ).toBe(0);
+  });
+
+  it('keeps existing admin cards mounted without skeleton while post-save GET is pending', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const createdEvent = makeEvent({
+      id: 'evt-2',
+      eventCode: 'PEND-2',
+      name: 'Refreshed Event',
+    });
+    let resolvePendingGet!: (value: Response) => void;
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: createdEvent }), { status: 201 }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePendingGet = resolve;
+          }),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    const cardBefore = screen.getByText('Tech Summit').closest('article');
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, { eventCode: 'PEND-2' });
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /create event/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // While silent GET /api/events is still pending:
+    expect(
+      screen.queryByLabelText(/loading admin events/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Tech Summit').closest('article')).toBe(cardBefore);
+
+    resolvePendingGet(
+      new Response(
+        JSON.stringify({ events: [initialEvent, createdEvent] }),
+        { status: 200 },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Refreshed Event')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Tech Summit').closest('article')).toBe(cardBefore);
+  });
 });
