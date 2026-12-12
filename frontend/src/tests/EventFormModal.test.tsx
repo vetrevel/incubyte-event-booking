@@ -539,4 +539,66 @@ describe('F4 — Admin Create and Edit EventFormModal', () => {
     const putBody = JSON.parse(String(fetchMock.mock.calls[3]![1]?.body));
     expect(putBody).toEqual({ eventCode: 'EVT-999' });
   });
+
+  it('rejects ticketPrice 21474836.48 with clear message and accepts 21474836.47', async () => {
+    const user = userEvent.setup();
+    const initialEvent = makeEvent();
+    const maxPriceEvent = makeEvent({
+      id: 'evt-max',
+      eventCode: 'MAX-P',
+      ticketPrice: 21474836.47,
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ events: [initialEvent] }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ event: maxPriceEvent }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ events: [initialEvent, maxPriceEvent] }),
+          { status: 200 },
+        ),
+      );
+
+    render(<AdminEventsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tech Summit')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /new event/i }));
+    await fillValidCreateForm(user, {
+      eventCode: 'MAX-P',
+      ticketPrice: '21474836.48',
+    });
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    expect(
+      within(dialog).getByText(/must not exceed 21,474,836\.47|must not exceed 21474836\.47/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.clear(within(dialog).getByLabelText(/ticket price/i));
+    await user.type(
+      within(dialog).getByLabelText(/ticket price/i),
+      '21474836.47',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /create event/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    const postBody = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
+    expect(postBody.ticketPrice).toBe(21474836.47);
+  });
 });
