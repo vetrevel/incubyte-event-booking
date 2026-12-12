@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { listEvents, searchEvents } from '../api/events';
 import type { EventItem, SearchEventsFilters } from '../api/types';
+import { BookingModal } from '../components/BookingModal';
 import { EventCard } from '../components/EventCard';
 import { EventFilterBar } from '../components/EventFilterBar';
 
@@ -12,6 +13,7 @@ export function EventsPage() {
   const [activeFilters, setActiveFilters] = useState<
     SearchEventsFilters | undefined
   >(undefined);
+  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const requestIdRef = useRef(0);
 
   const loadEvents = useCallback(async (filters?: SearchEventsFilters) => {
@@ -117,10 +119,22 @@ export function EventsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
-            <EventCard key={event.id} event={event} />
+            <EventCard
+              key={event.id}
+              event={event}
+              onBook={(chosen) => setSelectedEvent(chosen)}
+            />
           ))}
         </div>
       )}
+
+      {selectedEvent ? (
+        <BookingModal
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+          onBookingComplete={() => void loadEvents(activeFilters)}
+        />
+      ) : null}
     </section>
   );
 }

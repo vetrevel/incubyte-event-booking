@@ -26,10 +26,13 @@ function getSeatBadge(seatsAvailable: number): {
 
 interface EventCardProps {
   event: EventItem;
+  onBook?: (event: EventItem) => void;
 }
 
-export function EventCard({ event }: EventCardProps) {
+export function EventCard({ event, onBook }: EventCardProps) {
   const seatBadge = getSeatBadge(event.seatsAvailable);
+  const hasStarted = new Date(event.dateTime).getTime() <= Date.now();
+  const isBookDisabled = event.seatsAvailable <= 0 || hasStarted;
 
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -70,7 +73,7 @@ export function EventCard({ event }: EventCardProps) {
         </dl>
       </div>
 
-      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
         <div>
           <p className="text-base font-bold text-slate-900">
             {formatPriceINR(event.ticketPrice)}
@@ -80,6 +83,14 @@ export function EventCard({ event }: EventCardProps) {
             {event.seatsAvailable === 1 ? 'seat' : 'seats'} left
           </p>
         </div>
+        <button
+          type="button"
+          disabled={isBookDisabled}
+          onClick={() => onBook?.(event)}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+        >
+          Book
+        </button>
       </div>
     </article>
   );
