@@ -268,3 +268,30 @@ Placeholder references for UI screenshots (`docs/screenshots/.gitkeep` included;
 ### Reflection
 
 _A complete reflection on how AI impacted the overall end-to-end workflow will be finalized upon completing the remaining milestones._
+## AI Usage
+
+AI tools were used as development assistants throughout this project. They supported the development process, while implementation decisions, code review, testing, and final validation were handled as part of my development workflow.
+
+### How AI Was Used
+
+- **Requirement Analysis:** Helped break down the assessment requirements into features, acceptance criteria, and implementation tasks.
+- **Architecture and Planning:** Assisted in planning the frontend, backend, database structure, API endpoints, and project organisation.
+- **Implementation Support:** Provided guidance and suggestions while implementing React components, Express APIs, authentication, event management, and booking workflows.
+- **Debugging:** Helped investigate errors, understand unexpected behaviour, and explore possible fixes.
+- **Testing:** Assisted in identifying test scenarios and edge cases, including booking validation, cancellation, authentication, and prevention of overbooking.
+- **Documentation:** Assisted in organising project documentation, setup instructions, and README content.
+
+### Validation and Ownership
+
+AI-generated suggestions were not treated as automatically correct. I reviewed and adapted relevant suggestions, ran the application locally, executed the automated test suites, and verified the main user workflows.
+
+The final implementation was validated with:
+
+- Backend: 134 tests passed.
+- Frontend: 110 tests passed.
+- Production frontend build completed successfully.
+- Manual verification of registration, login, event browsing, booking, cancellation, seat restoration, and admin functionality.
+
+The development process followed a Test-Driven Development approach, using the Red-Green-Refactor cycle and incremental Git commits.
+
+**AI tools were used to support learning, productivity, and problem-solving; responsibility for reviewing and validating the submitted implementation remained with me.**
